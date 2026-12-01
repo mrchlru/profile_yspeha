@@ -33,6 +33,7 @@ import {
   adminSectionHeadingClass,
 } from "@/lib/admin/adminPanelTheme";
 import { formatPersonMetaLine, formatPersonName } from "@/lib/admin/formatPersonDisplay";
+import { ExportFolderAnswersJsonButton } from "@/components/admin/ExportFolderAnswersJsonButton";
 import { useAdminSession } from "@/hooks/useAdminSession";
 
 /**
@@ -181,6 +182,9 @@ export function EmployeeFolderView(): React.ReactElement {
             <AdminStatusChip label="Результаты" tone="ok" />
             {folder.pendingInvite ? (
               <AdminStatusChip label="Ожидает скрининг" tone="warn" />
+            ) : null}
+            {isFullAdmin ? (
+              <ExportFolderAnswersJsonButton folderKey={folderKey} className="ml-auto sm:ml-0" />
             ) : null}
           </div>
         </div>

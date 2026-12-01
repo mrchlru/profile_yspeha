@@ -37,6 +37,12 @@ export async function fetchRawAnswersRecords(
   if (testKind === "burnout") {
     return _fetchBurnout(ids);
   }
+  if (testKind === "attestation") {
+    return _fetchAttestation(ids);
+  }
+  if (testKind === "specialist_screening") {
+    return _fetchSpecialistScreening(ids);
+  }
   return _fetchProfSbEducation(ids);
 }
 
@@ -166,6 +172,74 @@ async function _fetchBurnout(sessionIds: string[]): Promise<RawAnswersRecord[]> 
       assesseeKey: row.assesseeKey,
       accessInviteCode: row.accessInviteCode ?? "",
       maslach: row.answers,
+    },
+  }));
+}
+
+async function _fetchAttestation(sessionIds: string[]): Promise<RawAnswersRecord[]> {
+  const rows = await prisma.attestationSubmission.findMany({
+    where: { sessionId: { in: sessionIds } },
+    select: {
+      sessionId: true,
+      assesseeKey: true,
+      firstName: true,
+      lastName: true,
+      jobTitle: true,
+      createdAt: true,
+      candidateFolderKey: true,
+      accessInviteCode: true,
+      answers: true,
+    },
+  });
+
+  return rows.map((row) => ({
+    sessionId: row.sessionId,
+    lastName: row.lastName,
+    firstName: row.firstName,
+    completedAt: formatMoscowDateTime(row.createdAt),
+    completedAtDate: row.createdAt,
+    folderKey: row.candidateFolderKey,
+    testKind: "attestation",
+    answers: {
+      assesseeKey: row.assesseeKey,
+      accessInviteCode: row.accessInviteCode ?? "",
+      jobTitle: row.jobTitle ?? "",
+      ...(typeof row.answers === "object" && row.answers !== null
+        ? (row.answers as Record<string, unknown>)
+        : { raw: row.answers }),
+    },
+  }));
+}
+
+async function _fetchSpecialistScreening(sessionIds: string[]): Promise<RawAnswersRecord[]> {
+  const rows = await prisma.specialistScreeningSubmission.findMany({
+    where: { sessionId: { in: sessionIds } },
+    select: {
+      sessionId: true,
+      assesseeKey: true,
+      firstName: true,
+      lastName: true,
+      createdAt: true,
+      candidateFolderKey: true,
+      accessInviteCode: true,
+      answers: true,
+    },
+  });
+
+  return rows.map((row) => ({
+    sessionId: row.sessionId,
+    lastName: row.lastName,
+    firstName: row.firstName,
+    completedAt: formatMoscowDateTime(row.createdAt),
+    completedAtDate: row.createdAt,
+    folderKey: row.candidateFolderKey,
+    testKind: "specialist_screening",
+    answers: {
+      assesseeKey: row.assesseeKey,
+      accessInviteCode: row.accessInviteCode ?? "",
+      ...(typeof row.answers === "object" && row.answers !== null
+        ? (row.answers as Record<string, unknown>)
+        : { raw: row.answers }),
     },
   }));
 }
