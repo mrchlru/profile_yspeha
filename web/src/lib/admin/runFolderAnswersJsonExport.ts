@@ -1,3 +1,4 @@
+import { buildFolderAnswersJsonPayload } from "@/lib/admin/buildFolderAnswersJsonPayload";
 import { collectFolderAnswerSessionIds } from "@/lib/admin/collectFolderAnswerSessionIds";
 import {
   fetchRawAnswersRecords,
@@ -47,22 +48,7 @@ export async function runFolderAnswersJsonExport(
       .replace(/[\\/:*?"<>|]/g, "")
       .slice(0, 80) || "otvety";
 
-  const payload = {
-    folderKey: trimmedKey,
-    exportedAt: formatMoscowDateTime(new Date()),
-    person: displayName,
-    sessions: records.map((record) => ({
-      meta: {
-        sessionId: record.sessionId,
-        testKind: record.testKind,
-        lastName: record.lastName,
-        firstName: record.firstName,
-        completedAt: record.completedAt,
-        folderKey: record.folderKey,
-      },
-      answers: record.answers,
-    })),
-  };
+  const payload = buildFolderAnswersJsonPayload(trimmedKey, displayName, records);
 
   return {
     fileName: `otvety_${safeStem}_${stamp}.json`,
