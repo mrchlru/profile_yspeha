@@ -14,7 +14,13 @@
     "audit:auto": "tsx scripts/autoFillAudit.ts",
     "sheets:test": "tsx scripts/testGoogleSheetsConnection.ts",
     "invites:repair-used-at": "tsx scripts/backfillAccessInviteUsedAt.ts",
-    "invites:repair-used-at:dry": "tsx scripts/backfillAccessInviteUsedAt.ts --dry-run"
+    "invites:repair-used-at:dry": "tsx scripts/backfillAccessInviteUsedAt.ts --dry-run",
+    "test:scorecard-norms": "tsx scripts/testScoreCardNorms.ts",
+    "test:rule-engine": "tsx scripts/testRuleEngine.ts",
+    "test:method-knowledge": "tsx scripts/testMethodKnowledge.ts",
+    "test:construct-matrix": "tsx scripts/testConstructMatrix.ts",
+    "test:validate-ai-report": "tsx scripts/testValidateAiReport.ts",
+    "test:position-fit": "tsx scripts/testPositionFitScore.ts"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^0.10.21",

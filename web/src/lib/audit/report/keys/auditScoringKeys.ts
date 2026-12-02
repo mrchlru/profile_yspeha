@@ -1174,11 +1174,11 @@ export const RUKAVISHNIKOV_BANDS: Readonly<
     { min: 41, max: null, label: "крайне высокий уровень" },
   ],
   pm: [
-    { min: 0, max: 7, label: "крайне низкий уровень" },
-    { min: 8, max: 12, label: "низкий уровень" },
-    { min: 13, max: 24, label: "средний уровень" },
-    { min: 25, max: 31, label: "высокий уровень" },
-    { min: 32, max: null, label: "крайне высокий уровень" },
+    { min: 0, max: 34, label: "крайне низкий уровень" },
+    { min: 35, max: 39, label: "низкий уровень" },
+    { min: 40, max: 46, label: "средний уровень" },
+    { min: 47, max: 51, label: "высокий уровень" },
+    { min: 52, max: null, label: "крайне высокий уровень" },
   ],
   ipv: [
     { min: 0, max: 31, label: "крайне низкий уровень" },
