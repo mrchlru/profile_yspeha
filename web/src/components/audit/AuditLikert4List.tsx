@@ -54,6 +54,7 @@ export function AuditLikert4List({
         return (
           <li
             key={questionId}
+            data-audit-unanswered={current == null ? "true" : "false"}
             className={`${questionCardSurfaceClass} px-5 py-4 sm:px-6 sm:py-5`}
           >
             <p className={`${stepQuestionTitleClass} mb-3`}>

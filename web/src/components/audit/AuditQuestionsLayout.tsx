@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useRef } from "react";
 import { Button } from "@/components/Button";
 import {
   auditTimerBadgeFixedClass,
@@ -9,6 +9,7 @@ import {
   stepSectionTitleClass,
   stepNavPrimaryButtonClass,
 } from "@/lib/stepPageTheme";
+import { scrollToFirstUnansweredAuditQuestion } from "@/lib/audit/scrollToFirstUnansweredAuditQuestion";
 
 export type AuditQuestionsLayoutProps = {
   /** Номер шага, для подзаголовка «Шаг N из total». */
@@ -69,7 +70,16 @@ export function AuditQuestionsLayout({
   progressLeftLabel,
   belowProgress,
 }: AuditQuestionsLayoutProps): React.ReactElement {
+  const questionsRef = useRef<HTMLDivElement | null>(null);
   const percent = total > 0 ? Math.min(100, Math.round((answered / total) * 100)) : 0;
+
+  function handleCompleteClick(): void {
+    if (canComplete) {
+      onComplete();
+      return;
+    }
+    scrollToFirstUnansweredAuditQuestion(questionsRef.current);
+  }
 
   return (
     <div className="flex flex-1 justify-center px-4 pb-10 pt-2">
@@ -94,18 +104,26 @@ export function AuditQuestionsLayout({
         />
         {belowProgress ? <div className="mt-3">{belowProgress}</div> : null}
 
-        <div className="mt-6 space-y-4">{children}</div>
+        <div ref={questionsRef} className="mt-6 space-y-4">
+          {children}
+        </div>
 
         {showCompleteButton ? (
           <div className="mt-8 flex flex-wrap justify-end gap-3">
             <Button
-              onClick={onComplete}
-              disabled={!canComplete}
-              className={`${stepNavPrimaryButtonClass} min-w-[220px]`}
+              onClick={handleCompleteClick}
+              className={`${stepNavPrimaryButtonClass} min-w-[220px] ${
+                canComplete ? "" : "opacity-80"
+              }`}
             >
               {completeLabel}
             </Button>
           </div>
+        ) : null}
+        {!canComplete && showCompleteButton ? (
+          <p className={`mt-3 text-right text-[13px] ${stepSecondaryTextClass}`}>
+            Остались незаполненные пункты — нажмите кнопку, чтобы перейти к первому из них.
+          </p>
         ) : null}
       </div>
     </div>

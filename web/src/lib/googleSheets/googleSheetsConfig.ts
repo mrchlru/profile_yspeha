@@ -24,10 +24,11 @@ export type GoogleSheetsConfig = {
 /**
  * Читает JSON сервисного аккаунта из `GOOGLE_SERVICE_ACCOUNT_JSON`.
  * На Railway ключ обычно кладут одной строкой; переносы в `private_key` могут быть экранированы как `\\n`.
+ * Дополнительно переживает BOM, внешние кавычки и двойное JSON-кодирование.
  */
 export function parseGoogleServiceAccountJson(raw: string): GoogleServiceAccountCredentials {
-  const trimmed = raw.trim();
-  const parsed = JSON.parse(trimmed) as unknown;
+  const trimmed = raw.replace(/^\uFEFF/, "").trim();
+  const parsed = _parseJsonLoose(trimmed);
   const result = serviceAccountSchema.safeParse(parsed);
   if (!result.success) {
     throw new Error("GOOGLE_SERVICE_ACCOUNT_JSON: некорректный формат сервисного аккаунта");
@@ -64,4 +65,35 @@ export function requireGoogleSheetsConfigFromEnv(): GoogleSheetsConfig {
     );
   }
   return config;
+}
+
+function _parseJsonLoose(raw: string): unknown {
+  let candidate = raw.trim();
+
+  // Одинарные кавычки вокруг всего JSON — частый косяк ручной вставки в env.
+  if (candidate.startsWith("'") && candidate.endsWith("'")) {
+    candidate = candidate.slice(1, -1).trim();
+  }
+
+  let value: unknown;
+  try {
+    value = JSON.parse(candidate) as unknown;
+  } catch (firstError: unknown) {
+    // Иногда env хранит JSON с реальными переносами внутри private_key.
+    const normalized = candidate.replace(/\r\n/g, "\\n").replace(/\n/g, "\\n");
+    try {
+      value = JSON.parse(normalized) as unknown;
+    } catch {
+      throw firstError;
+    }
+  }
+
+  // Двойное кодирование: JSON-строка, внутри которой лежит JSON-объект.
+  if (typeof value === "string") {
+    const nested = value.trim();
+    if (nested.startsWith("{") || nested.startsWith("[")) {
+      return JSON.parse(nested) as unknown;
+    }
+  }
+  return value;
 }

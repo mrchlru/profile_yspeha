@@ -11,8 +11,10 @@ import { useScreeningStepLog } from "@/lib/logging/useScreeningStepLog";
 import {
   stepNavPrimaryButtonClass,
   stepPageContentClass,
+  stepSecondaryTextClass,
 } from "@/lib/stepPageTheme";
 import { isGerchikovStep2Complete } from "@/lib/gerchikov/validation";
+import { scrollToFirstUnansweredAuditQuestion } from "@/lib/audit/scrollToFirstUnansweredAuditQuestion";
 import { TOTAL_QUESTIONS_COUNT, getAllAnsweredCount, isProfileReady } from "@/lib/progress";
 import { setScreeningMaxStepCookie } from "@/lib/screeningProgressCookie";
 import { StepSaveErrorNotice } from "@/components/StepSaveErrorNotice";
@@ -142,7 +144,11 @@ export default function Step3Page(): React.ReactElement {
 
         <div className="space-y-4">
           {questions.map((q) => (
-            <QuestionCard key={q.id} title={q.title}>
+            <QuestionCard
+              key={q.id}
+              title={q.title}
+              unanswered={!step3Data[q.id]}
+            >
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {likertOptions.map((opt) => {
                   const inputId = `step3-${q.id}-${opt.value}`;
@@ -172,8 +178,11 @@ export default function Step3Page(): React.ReactElement {
 
         <div className="mt-7 flex flex-wrap items-center justify-end gap-3">
           <Button
-            disabled={!complete}
             onClick={() => {
+              if (!complete) {
+                scrollToFirstUnansweredAuditQuestion(document);
+                return;
+              }
               void (async () => {
                 setStepSaveInFlight(true);
                 setStepSaveError(null);
@@ -188,11 +197,16 @@ export default function Step3Page(): React.ReactElement {
                 }
               })();
             }}
-            className={stepNavPrimaryButtonClass}
+            className={`${stepNavPrimaryButtonClass}${complete ? "" : " opacity-80"}`}
           >
             {continueLabel}
           </Button>
         </div>
+        {!complete ? (
+          <p className={`mt-3 text-right text-[13px] ${stepSecondaryTextClass}`}>
+            Остались незаполненные пункты — нажмите кнопку, чтобы перейти к первому из них.
+          </p>
+        ) : null}
       </div>
     </StepLayout>
   );
