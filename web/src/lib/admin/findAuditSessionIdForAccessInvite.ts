@@ -1,9 +1,21 @@
 import { normalizeAccessCode } from "@/lib/access/accessCode";
+import { auditSubmissionHasReport } from "@/lib/admin/auditReportActivityAt";
 import { parseAuditAnswersPayload } from "@/lib/audit/report/parseAuditAnswersPayload";
 import { prisma } from "@/lib/prisma";
 
+type AuditSessionCandidate = {
+  sessionId: string;
+  createdAt: Date;
+  answers: unknown;
+  auditReport: unknown;
+};
+
 /**
- * Ищет последнюю сессию аудита с сохранёнными ответами, связанную с кодом приглашения.
+ * Ищет незавершённую сессию аудита с ответами для кода приглашения.
+ *
+ * Не возвращает уже закрытые сессии с готовым отчётом — иначе «Завершить
+ * прохождение» по новому коду может перезаписать чужой/прошлый отчёт
+ * (как у Мазовой: новый код → старая сессия 09.09).
  */
 export async function findAuditSessionIdForAccessInvite(
   rawCode: string
@@ -16,20 +28,52 @@ export async function findAuditSessionIdForAccessInvite(
       candidateFirstName: true,
       candidateLastName: true,
       startedAt: true,
+      createdAt: true,
     },
   });
   if (invite === null) {
     return null;
   }
 
+  const notBefore = invite.startedAt ?? invite.createdAt;
+
+  const byInviteCode = await prisma.auditSubmission.findMany({
+    where: {
+      accessInviteCode: code,
+      createdAt: { gte: notBefore },
+    },
+    orderBy: { createdAt: "desc" },
+    take: 20,
+    select: {
+      sessionId: true,
+      createdAt: true,
+      answers: true,
+      auditReport: true,
+    },
+  });
+  const fromInviteCode = _pickIncompleteSessionWithAnswers(byInviteCode);
+  if (fromInviteCode !== null) {
+    return fromInviteCode;
+  }
+
   if (invite.candidateFolderKey) {
-    const byFolder = await prisma.auditSubmission.findFirst({
-      where: { candidateFolderKey: invite.candidateFolderKey },
+    const byFolder = await prisma.auditSubmission.findMany({
+      where: {
+        candidateFolderKey: invite.candidateFolderKey,
+        createdAt: { gte: notBefore },
+      },
       orderBy: { createdAt: "desc" },
-      select: { sessionId: true, answers: true },
+      take: 20,
+      select: {
+        sessionId: true,
+        createdAt: true,
+        answers: true,
+        auditReport: true,
+      },
     });
-    if (byFolder !== null && _auditRowHasAnswers(byFolder.answers)) {
-      return byFolder.sessionId;
+    const fromFolder = _pickIncompleteSessionWithAnswers(byFolder);
+    if (fromFolder !== null) {
+      return fromFolder;
     }
   }
 
@@ -39,21 +83,37 @@ export async function findAuditSessionIdForAccessInvite(
     return null;
   }
 
-  const byName = await prisma.auditSubmission.findFirst({
+  const byName = await prisma.auditSubmission.findMany({
     where: {
       lastName: { equals: lastName, mode: "insensitive" },
       firstName: { equals: firstName, mode: "insensitive" },
-      ...(invite.startedAt !== null
-        ? { createdAt: { gte: invite.startedAt } }
-        : {}),
+      createdAt: { gte: notBefore },
+      OR: [{ accessInviteCode: null }, { accessInviteCode: code }],
     },
     orderBy: { createdAt: "desc" },
-    select: { sessionId: true, answers: true },
+    take: 20,
+    select: {
+      sessionId: true,
+      createdAt: true,
+      answers: true,
+      auditReport: true,
+    },
   });
-  if (byName !== null && _auditRowHasAnswers(byName.answers)) {
-    return byName.sessionId;
-  }
+  return _pickIncompleteSessionWithAnswers(byName);
+}
 
+function _pickIncompleteSessionWithAnswers(
+  rows: ReadonlyArray<AuditSessionCandidate>
+): string | null {
+  for (const row of rows) {
+    if (auditSubmissionHasReport(row.auditReport)) {
+      continue;
+    }
+    if (!_auditRowHasAnswers(row.answers)) {
+      continue;
+    }
+    return row.sessionId;
+  }
   return null;
 }
 

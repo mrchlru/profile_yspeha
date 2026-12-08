@@ -120,13 +120,6 @@ export async function finalizeIncompleteAuditSubmission(input: {
     answers: serializedAnswers,
   };
 
-  if (row.candidateFolderKey === null && inviteRow.candidateFolderKey) {
-    await prisma.auditSubmission.update({
-      where: { sessionId: row.sessionId },
-      data: { candidateFolderKey: inviteRow.candidateFolderKey },
-    });
-  }
-
   await prisma.auditSubmission.update({
     where: { sessionId: row.sessionId },
     data: {
@@ -137,6 +130,10 @@ export async function finalizeIncompleteAuditSubmission(input: {
       lastName: assessee.lastNameDisplay,
       assesseeKey: assessee.key,
       assesseeKeyVer: assessee.version,
+      accessInviteCode: normalizeAccessCode(accessCode),
+      ...(row.candidateFolderKey === null && inviteRow.candidateFolderKey
+        ? { candidateFolderKey: inviteRow.candidateFolderKey }
+        : {}),
     },
   });
 

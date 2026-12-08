@@ -122,6 +122,22 @@ export function formatMoscowNow(): string {
   return formatMoscowDateTime(new Date());
 }
 
+/**
+ * Парсит подпись МСК вида `08.12.2026, 14:19:49` в unix-ms.
+ * Нужен для сортировки сессий по `auditReport.generatedAt`.
+ */
+export function parseMoscowDateTimeLabel(label: string): number | null {
+  const match = /^(\d{2})\.(\d{2})\.(\d{4}),\s*(\d{2}):(\d{2}):(\d{2})$/.exec(
+    label.trim()
+  );
+  if (match === null) {
+    return null;
+  }
+  const iso = `${match[3]}-${match[2]}-${match[1]}T${match[4]}:${match[5]}:${match[6]}+03:00`;
+  const ms = Date.parse(iso);
+  return Number.isNaN(ms) ? null : ms;
+}
+
 /** Интервал между напоминаниями о повторном тесте на выгорание. */
 export const BURNOUT_RETEST_INTERVAL_MONTHS = 3;
 

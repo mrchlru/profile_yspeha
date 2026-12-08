@@ -251,8 +251,10 @@ export const useAuditFormStore = create<AuditFormStore>()(
         const battery = getAuditBatteryForTestKind(testKind);
 
         if (codeChanged || wasSubmitted || hasOrphanProgress) {
+          // Сразу новый sessionId: не оставляем null/старый id, чтобы sync/submit
+          // не попали в чужую или уже закрытую сессию до beginAuditSession.
           set({
-            sessionId: null,
+            sessionId: generateSessionId(),
             maxUnlockedStep: 0,
             currentStep: 0,
             batteryId: battery?.id ?? null,
@@ -407,28 +409,61 @@ export const useAuditFormStore = create<AuditFormStore>()(
         try {
           assertBrowserOnline();
           const profSbPayload = _buildProfSbSubmitPayload(get());
-          const response = await fetch("/api/audit/submit", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
+          const buildBody = (sessionId: string) =>
+            JSON.stringify({
               accessCode,
-              sessionId: state.sessionId,
+              sessionId,
               firstName: state.firstName.trim(),
               lastName: state.lastName.trim(),
               personalDataConsent: true,
               consentRecordedAt: consent.recordedAt,
               answers: _serializeAuditAnswersForSubmit(state.answers),
               ...(profSbPayload !== null ? { step4Data: profSbPayload } : {}),
-            }),
+            });
+
+          let activeSessionId = state.sessionId;
+          let response = await fetch("/api/audit/submit", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: buildBody(activeSessionId),
           });
+
+          if (response.status === 409) {
+            const conflictBody = (await response
+              .clone()
+              .json()
+              .catch(() => null)) as { code?: string; error?: string } | null;
+            const conflictCode = conflictBody?.code ?? conflictBody?.error ?? "";
+            if (
+              conflictCode === "session_already_completed" ||
+              conflictCode === "session_invite_mismatch" ||
+              conflictCode === "SESSION_ALREADY_COMPLETED" ||
+              conflictCode === "SESSION_INVITE_MISMATCH"
+            ) {
+              const rotatedSessionId = generateSessionId();
+              set({ sessionId: rotatedSessionId });
+              screeningClientLog("audit_session_rotated_on_submit_conflict", {
+                prevSessionRef: clientSessionRef(activeSessionId) ?? "none",
+                sessionRef: clientSessionRef(rotatedSessionId) ?? "none",
+                reason: conflictCode,
+              });
+              activeSessionId = rotatedSessionId;
+              response = await fetch("/api/audit/submit", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: buildBody(activeSessionId),
+              });
+            }
+          }
 
           const durationMs =
             typeof performance !== "undefined"
               ? Math.round(performance.now() - fetchStarted)
               : 0;
+          const activeSessionRef = clientSessionRef(activeSessionId) ?? "none";
 
           screeningClientLog("audit_submit_fetch_done", {
-            sessionRef,
+            sessionRef: activeSessionRef,
             httpStatus: response.status,
             ok: response.ok,
             durationMs,
@@ -455,7 +490,10 @@ export const useAuditFormStore = create<AuditFormStore>()(
             throw new Error("Сервер не подтвердил сохранение ответов.");
           }
 
-          screeningClientLog("audit_submit_success_client", { sessionRef, durationMs });
+          screeningClientLog("audit_submit_success_client", {
+            sessionRef: activeSessionRef,
+            durationMs,
+          });
           set({ submissionStatus: "submitted", submitError: null });
         } catch (error) {
           const message =
