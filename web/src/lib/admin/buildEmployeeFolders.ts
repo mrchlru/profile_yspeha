@@ -37,17 +37,20 @@ import {
 import { buildEmployeeDashboardVisual } from "@/lib/admin/buildEmployeeDashboardVisual";
 import { parseEmployeeFolderKey } from "@/lib/admin/employeeFolderKey";
 import {
+  TEST_KIND_ATTESTATION,
   TEST_KIND_BURNOUT,
+  TEST_KIND_LABELS,
   TEST_KIND_PROF_SB_EDUCATION,
   TEST_KIND_SCREENING,
   TEST_KIND_SPECIALIST_SCREENING,
-  TEST_KIND_ATTESTATION,
+  isTestKind,
 } from "@/lib/access/testKinds";
 import { folderHasProctorReport } from "@/lib/proctor/buildProctorViolationsReport";
 import { reconcileOrphanAuditFolderLinks } from "@/lib/admin/reconcileOrphanAuditFolderLinks";
 import { reconcileProfSbEducationFolderLinks } from "@/lib/profSbEducation/reconcileProfSbEducationFolderLinks";
 import { listFolderAttestationSessions } from "@/lib/admin/folderAttestationSessions";
 import { listFolderSpecialistScreeningSessions } from "@/lib/admin/folderSpecialistScreeningSessions";
+import { formatMoscowDateTime } from "@/lib/datetime/moscowTime";
 import { prisma } from "@/lib/prisma";
 
 export type EmployeeFolderTypeFilter =
@@ -1033,6 +1036,7 @@ export async function getEmployeeFolderDetail(
     parseStoredAuditReportJson(storedAuditReport)
   );
   const dashboardVisual = buildEmployeeDashboardVisual(dashboardSource);
+  const markedCompleteWithoutReport = await _listMarkedCompleteWithoutReport(folderKey);
 
   return {
     ...summary,
@@ -1043,10 +1047,90 @@ export async function getEmployeeFolderDetail(
     specialistScreeningSessions,
     attestationSessions,
     profSbEducationSessions,
+    markedCompleteWithoutReport,
     uploadedFiles,
     dashboardPreview,
     dashboardVisual,
   };
+}
+
+async function _listMarkedCompleteWithoutReport(
+  folderKey: string
+): Promise<EmployeeFolderDetail["markedCompleteWithoutReport"]> {
+  const invites = await prisma.accessInvite.findMany({
+    where: {
+      candidateFolderKey: folderKey,
+      usedAt: { not: null },
+      testKind: {
+        in: [
+          TEST_KIND_SPECIALIST_SCREENING,
+          TEST_KIND_BURNOUT,
+          TEST_KIND_ATTESTATION,
+          TEST_KIND_PROF_SB_EDUCATION,
+        ],
+      },
+    },
+    select: {
+      code: true,
+      testKind: true,
+      usedAt: true,
+    },
+    orderBy: { usedAt: "desc" },
+  });
+
+  const out: Array<EmployeeFolderDetail["markedCompleteWithoutReport"][number]> = [];
+  for (const invite of invites) {
+    if (!isTestKind(invite.testKind) || invite.usedAt === null) {
+      continue;
+    }
+    const hasSession = await _inviteHasStoredAnswers(invite.code, invite.testKind);
+    if (hasSession) {
+      continue;
+    }
+    out.push({
+      testKind: invite.testKind,
+      testKindLabel: TEST_KIND_LABELS[invite.testKind],
+      accessCode: invite.code,
+      usedAt: formatMoscowDateTime(invite.usedAt),
+    });
+  }
+  return out;
+}
+
+async function _inviteHasStoredAnswers(code: string, testKind: string): Promise<boolean> {
+  if (testKind === TEST_KIND_SPECIALIST_SCREENING) {
+    const row = await prisma.specialistScreeningSubmission.findFirst({
+      where: { accessInviteCode: code },
+      select: { answers: true },
+    });
+    return _jsonObjectHasKeys(row?.answers);
+  }
+  if (testKind === TEST_KIND_BURNOUT) {
+    const row = await prisma.burnoutSubmission.findFirst({
+      where: { accessInviteCode: code },
+      select: { answers: true },
+    });
+    return _jsonObjectHasKeys(row?.answers);
+  }
+  if (testKind === TEST_KIND_ATTESTATION) {
+    const row = await prisma.attestationSubmission.findFirst({
+      where: { accessInviteCode: code },
+      select: { answers: true },
+    });
+    return _jsonObjectHasKeys(row?.answers);
+  }
+  if (testKind === TEST_KIND_PROF_SB_EDUCATION) {
+    const row = await prisma.profSbEducationSubmission.findFirst({
+      where: { accessInviteCode: code },
+      select: { answers: true },
+    });
+    return _jsonObjectHasKeys(row?.answers);
+  }
+  return false;
+}
+
+function _jsonObjectHasKeys(value: unknown): boolean {
+  return typeof value === "object" && value !== null && Object.keys(value).length > 0;
 }
 
 type ProfSbEducationInviteRow = {
@@ -1103,17 +1187,17 @@ function _mergeProfSbEducationIntoFolders(
       }
       continue;
     }
-    _upsertFolder(map, key, displayName, {
-      hasProfSbEducation: true,
-      pendingInvite: false,
-      lastActivityAt: row.usedAt,
-      positionLevel: row.candidatePositionLevel,
-      birthDate: row.candidateBirthDate,
-      lastName: row.candidateLastName,
-      firstName: row.candidateFirstName,
-      middleName: row.candidateMiddleName,
-      inviteCode: row.code,
-    });
+    if (map.has(key)) {
+      _upsertFolder(map, key, displayName, {
+        pendingInvite: false,
+        positionLevel: row.candidatePositionLevel,
+        birthDate: row.candidateBirthDate,
+        lastName: row.candidateLastName,
+        firstName: row.candidateFirstName,
+        middleName: row.candidateMiddleName,
+        inviteCode: row.code,
+      });
+    }
   }
 
   for (const row of submissionRows) {
@@ -1228,17 +1312,17 @@ function _mergeBurnoutIntoFolders(
       }
       continue;
     }
-    _upsertFolder(map, key, displayName, {
-      hasBurnout: true,
-      pendingInvite: false,
-      lastActivityAt: row.usedAt,
-      positionLevel: row.candidatePositionLevel,
-      birthDate: row.candidateBirthDate,
-      lastName: row.candidateLastName,
-      firstName: row.candidateFirstName,
-      middleName: row.candidateMiddleName,
-      inviteCode: row.code,
-    });
+    if (map.has(key)) {
+      _upsertFolder(map, key, displayName, {
+        pendingInvite: false,
+        positionLevel: row.candidatePositionLevel,
+        birthDate: row.candidateBirthDate,
+        lastName: row.candidateLastName,
+        firstName: row.candidateFirstName,
+        middleName: row.candidateMiddleName,
+        inviteCode: row.code,
+      });
+    }
   }
 
   for (const row of submissionRows) {
@@ -1306,17 +1390,21 @@ function _mergeSpecialistScreeningIntoFolders(
   inviteRows: ReadonlyArray<SpecialistScreeningInviteRow>,
   submissionRows: ReadonlyArray<SpecialistScreeningSubmissionRow>
 ): void {
+  const folderByInviteCode = new Map<string, string>();
   for (const row of inviteRows) {
     const key = row.candidateFolderKey;
     if (!key || !row.candidateLastName || !row.candidateFirstName) {
       continue;
     }
+    folderByInviteCode.set(row.code, key);
     const displayName = buildCandidateDisplayName({
       lastName: row.candidateLastName,
       firstName: row.candidateFirstName,
       middleName: row.candidateMiddleName,
       birthDate: row.candidateBirthDate,
     });
+    // usedAt без submission не ставим hasSpecialistScreening — иначе чип в списке
+    // есть, а в папке отчёта нет (после ручного «Завершить прохождение»).
     if (row.usedAt === null) {
       if (map.has(key)) {
         _upsertFolder(map, key, displayName, {
@@ -1331,25 +1419,28 @@ function _mergeSpecialistScreeningIntoFolders(
       }
       continue;
     }
-    _upsertFolder(map, key, displayName, {
-      hasSpecialistScreening: true,
-      pendingInvite: false,
-      lastActivityAt: row.usedAt,
-      positionLevel: row.candidatePositionLevel,
-      birthDate: row.candidateBirthDate,
-      lastName: row.candidateLastName,
-      firstName: row.candidateFirstName,
-      middleName: row.candidateMiddleName,
-      inviteCode: row.code,
-    });
+    if (map.has(key)) {
+      _upsertFolder(map, key, displayName, {
+        pendingInvite: false,
+        positionLevel: row.candidatePositionLevel,
+        birthDate: row.candidateBirthDate,
+        lastName: row.candidateLastName,
+        firstName: row.candidateFirstName,
+        middleName: row.candidateMiddleName,
+        inviteCode: row.code,
+      });
+    }
   }
 
   for (const row of submissionRows) {
-    if (!row.candidateFolderKey) {
+    const folderKey =
+      row.candidateFolderKey ??
+      (row.accessInviteCode ? folderByInviteCode.get(row.accessInviteCode) ?? null : null);
+    if (!folderKey) {
       continue;
     }
     const displayName = `${row.lastName} ${row.firstName}`.trim();
-    _upsertFolder(map, row.candidateFolderKey, displayName || row.candidateFolderKey, {
+    _upsertFolder(map, folderKey, displayName || folderKey, {
       hasSpecialistScreening: true,
       specialistScreeningSessionCount: 1,
       lastActivityAt: row.createdAt,
@@ -1434,17 +1525,17 @@ function _mergeAttestationIntoFolders(
       }
       continue;
     }
-    _upsertFolder(map, key, displayName, {
-      hasAttestation: true,
-      pendingInvite: false,
-      lastActivityAt: row.usedAt,
-      positionLevel: row.candidatePositionLevel,
-      birthDate: row.candidateBirthDate,
-      lastName: row.candidateLastName,
-      firstName: row.candidateFirstName,
-      middleName: row.candidateMiddleName,
-      inviteCode: row.code,
-    });
+    if (map.has(key)) {
+      _upsertFolder(map, key, displayName, {
+        pendingInvite: false,
+        positionLevel: row.candidatePositionLevel,
+        birthDate: row.candidateBirthDate,
+        lastName: row.candidateLastName,
+        firstName: row.candidateFirstName,
+        middleName: row.candidateMiddleName,
+        inviteCode: row.code,
+      });
+    }
   }
 
   for (const row of submissionRows) {

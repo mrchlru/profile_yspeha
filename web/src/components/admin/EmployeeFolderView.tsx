@@ -390,6 +390,26 @@ export function EmployeeFolderView(): React.ReactElement {
               href={`/admin/results/${encodeURIComponent(folderKey)}/prof-sb-education/${encodeURIComponent(session.sessionId)}`}
             />
           ))}
+          {folder.markedCompleteWithoutReport.map((item) => (
+            <div
+              key={`empty-${item.testKind}-${item.accessCode}`}
+              className={`flex min-h-[132px] flex-col px-5 py-5 ${adminPanelCardClass} bg-[#FFF8E8]`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <h3 className="text-[17px] font-semibold text-[var(--admin-text)]">
+                  {item.testKindLabel}
+                </h3>
+                <span className="rounded-full bg-[var(--admin-warn-bg)] px-3 py-1 text-[12px] font-semibold text-[var(--admin-warn)]">
+                  Без отчёта
+                </span>
+              </div>
+              <p className={`mt-2 flex-1 ${adminPanelMutedTextClass}`}>
+                Приглашение отмечено «Пройден» ({item.usedAt}, код {item.accessCode}), но
+                сохранённых ответов нет — в папке нечему открыть. Нужно реальное прохождение
+                или сброс статуса в приглашениях.
+              </p>
+            </div>
+          ))}
         </div>
       </section>
 

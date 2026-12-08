@@ -120,6 +120,16 @@ export type EmployeeFolderDetail = EmployeeFolderSummary & {
     pendingMethodology: boolean;
     hasQuestionnaireData: boolean;
   }>;
+  /**
+   * Приглашения, помеченные «Пройден» без сохранённых ответов/отчёта.
+   * Показываем в папке явно, чтобы не искать «пропавший» тест.
+   */
+  markedCompleteWithoutReport: ReadonlyArray<{
+    testKind: string;
+    testKindLabel: string;
+    accessCode: string;
+    usedAt: string;
+  }>;
   /** Файлы, загруженные вручную в папку. */
   uploadedFiles: ReadonlyArray<EmployeeFolderFileSummary>;
 };
