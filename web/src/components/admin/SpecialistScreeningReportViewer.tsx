@@ -97,7 +97,7 @@ export function SpecialistScreeningReportViewer(): React.ReactElement {
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <p className="text-[12px] font-extrabold uppercase tracking-[0.08em] text-[#8C8C8C]">
-              Скрининг депрессивных симптомов · конфиденциально
+              Скрининг депрессивных синдромов · конфиденциально
             </p>
             <h2 className="mt-1 text-[26px] font-extrabold leading-tight text-[#5F5E5E] sm:text-[30px]">
               {view.personName}

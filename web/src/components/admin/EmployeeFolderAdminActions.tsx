@@ -229,7 +229,7 @@ function _kindLabel(kind: EmployeeFolderDataKind): string {
     case "profSbEducation":
       return "ПРОФ СБ + образование";
     case "specialistScreening":
-      return "Скрининг депрессивных симптомов";
+      return "Скрининг депрессивных синдромов";
     case "attestation":
       return "Аттестация";
   }

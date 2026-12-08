@@ -3,6 +3,7 @@ import {
   TEST_KIND_AUDIT_MIDDLE,
   TEST_KIND_AUDIT_SENIOR,
   TEST_KIND_BURNOUT,
+  TEST_KIND_LABELS,
   TEST_KIND_PROF_SB_EDUCATION,
   TEST_KIND_SCREENING,
   TEST_KIND_SPECIALIST_SCREENING,
@@ -40,14 +41,14 @@ export type AdminTestCatalogItem = {
 export const ADMIN_TEST_CATALOG: ReadonlyArray<AdminTestCatalogItem> = [
   {
     id: ADMIN_TEST_CATALOG_ID_SCREENING,
-    title: "Скрининг",
+    title: TEST_KIND_LABELS[TEST_KIND_SCREENING],
     description: "ПРОФ СБ и 5 методик",
     available: true,
     inviteTestKind: TEST_KIND_SCREENING,
   },
   {
     id: ADMIN_TEST_CATALOG_ID_AUDIT_SENIOR,
-    title: "ТУ, шефы и управляющие",
+    title: TEST_KIND_LABELS[TEST_KIND_AUDIT_SENIOR],
     description:
       "Анкета ПРОФ СБ и 12 методик: интеллект, мотивация, конфликт, выгорание и др. Порядок прохождения случайный, отчёт — фиксированный. Код действует 3 суток.",
     available: false,
@@ -56,7 +57,7 @@ export const ADMIN_TEST_CATALOG: ReadonlyArray<AdminTestCatalogItem> = [
   },
   {
     id: ADMIN_TEST_CATALOG_ID_AUDIT_MIDDLE,
-    title: "ОД и кадровый резерв",
+    title: TEST_KIND_LABELS[TEST_KIND_AUDIT_MIDDLE],
     description: "13 методик для руководителей",
     available: true,
     inviteTestKind: TEST_KIND_AUDIT_MIDDLE,
@@ -64,7 +65,7 @@ export const ADMIN_TEST_CATALOG: ReadonlyArray<AdminTestCatalogItem> = [
   },
   {
     id: ADMIN_TEST_CATALOG_ID_BURNOUT,
-    title: "Выгорание",
+    title: TEST_KIND_LABELS[TEST_KIND_BURNOUT],
     description: "Опросник Маслач (CBI)",
     available: true,
     inviteTestKind: TEST_KIND_BURNOUT,
@@ -72,7 +73,7 @@ export const ADMIN_TEST_CATALOG: ReadonlyArray<AdminTestCatalogItem> = [
   },
   {
     id: ADMIN_TEST_CATALOG_ID_PROF_SB_EDUCATION,
-    title: "ПРОФ СБ + ПРОФ образование",
+    title: TEST_KIND_LABELS[TEST_KIND_PROF_SB_EDUCATION],
     description:
       "Комплексная анкета из двух блоков: ПРОФ СБ и ПРОФ образование. Приглашение для сотрудника из архива или с новыми данными. Код действует 3 суток.",
     available: false,
@@ -81,7 +82,7 @@ export const ADMIN_TEST_CATALOG: ReadonlyArray<AdminTestCatalogItem> = [
   },
   {
     id: ADMIN_TEST_CATALOG_ID_SPECIALIST_SCREENING,
-    title: "Депрессивные симптомы",
+    title: TEST_KIND_LABELS[TEST_KIND_SPECIALIST_SCREENING],
     description: "PHQ-9, GAD-7, ASRS · конфиденциально",
     available: true,
     inviteTestKind: TEST_KIND_SPECIALIST_SCREENING,
@@ -89,7 +90,7 @@ export const ADMIN_TEST_CATALOG: ReadonlyArray<AdminTestCatalogItem> = [
   },
   {
     id: ADMIN_TEST_CATALOG_ID_ATTESTATION,
-    title: "Аттестация",
+    title: TEST_KIND_LABELS[TEST_KIND_ATTESTATION],
     description: "7 блоков методик",
     available: true,
     inviteTestKind: TEST_KIND_ATTESTATION,

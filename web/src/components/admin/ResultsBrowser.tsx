@@ -622,7 +622,7 @@ function folderTestChips(
     chips.push("Выгорание");
   }
   if (item.hasSpecialistScreening) {
-    chips.push("Спец. скрининг");
+    chips.push("Скрининг депрессивных синдромов");
   }
   if (item.hasAttestation) {
     chips.push("Аттестация");

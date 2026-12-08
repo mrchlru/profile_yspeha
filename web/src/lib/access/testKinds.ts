@@ -7,7 +7,7 @@ export const TEST_KIND_AUDIT_MIDDLE = "audit_middle" as const;
 export const TEST_KIND_BURNOUT = "burnout" as const;
 /** ПРОФ СБ + ПРОФ образование — комплексная анкета (две части). */
 export const TEST_KIND_PROF_SB_EDUCATION = "prof_sb_education" as const;
-/** Скрининг депрессивных симптомов (PHQ-9, GAD-7, ASRS). */
+/** Скрининг депрессивных синдромов (PHQ-9, GAD-7, ASRS). */
 export const TEST_KIND_SPECIALIST_SCREENING = "specialist_screening" as const;
 /** Аттестация: батарея из 7 методик. */
 export const TEST_KIND_ATTESTATION = "attestation" as const;
@@ -34,7 +34,7 @@ export const TEST_KIND_LABELS: Record<TestKind, string> = {
   audit_middle: "ОД и кадровый резерв",
   burnout: "Тест на выгорание",
   prof_sb_education: "ПРОФ СБ + ПРОФ образование",
-  specialist_screening: "Скрининг депрессивных симптомов",
+  specialist_screening: "Скрининг депрессивных синдромов",
   attestation: "Аттестация",
   custom_survey: "Собственный опрос",
 };

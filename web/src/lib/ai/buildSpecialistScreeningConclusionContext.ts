@@ -24,7 +24,7 @@ export function buildSpecialistScreeningConclusionContext(input: {
 
   const payload = {
     participantName: safeName,
-    testName: "Скрининг депрессивных симптомов (PHQ-9, GAD-7, ASRS v1.1 Part A)",
+    testName: "Скрининг депрессивных синдромов (PHQ-9, GAD-7, ASRS v1.1 Part A)",
     readerRole: "HRD / генеральный директор. Нужен живой бриф «что с человеком на работе сейчас».",
     goal:
       "Связать шкалы в портрет для бизнеса: энергия, тревога, интерес к работе, внимание/организация; " +

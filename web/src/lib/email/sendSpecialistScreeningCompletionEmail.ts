@@ -128,7 +128,7 @@ export async function sendSpecialistScreeningCompletionEmail(
       : "";
 
   const html = `
-    <h1>Новое прохождение «Скрининг депрессивных симптомов»</h1>
+    <h1>Новое прохождение «Скрининг депрессивных синдромов»</h1>
     <p><em>Конфиденциально.</em></p>
     <p><strong>Сессия:</strong> ${safeSession}</p>
     <p><strong>Участник:</strong> ${safeName}</p>
@@ -176,7 +176,7 @@ export async function sendSpecialistScreeningCompletionEmail(
       from,
       to: recipients,
       replyTo,
-      subject: `Скрининг депрессивных симптомов: ${payload.fullName}`,
+      subject: `Скрининг депрессивных синдромов: ${payload.fullName}`,
       text: textLines.join("\n"),
       html,
     });
