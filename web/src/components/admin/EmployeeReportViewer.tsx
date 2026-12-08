@@ -21,8 +21,9 @@ import {
 } from "@/lib/admin/documentViewerActions";
 import {
   buildEmployeeFolderHref,
-  readFolderSelectedReportSessionId,
-  writeFolderSelectedReportSessionId,
+  readFolderSelectedReportSession,
+  writeFolderSelectedReportSession,
+  type FolderSelectedReportSessionRef,
 } from "@/lib/admin/folderSelectedReportSession";
 import { formatMoscowDateTime } from "@/lib/datetime/moscowTime";
 import { maslachManagerTrafficLightStyle } from "@/lib/burnout/maslachManagerTrafficLightStyles";
@@ -63,6 +64,7 @@ export function EmployeeReportViewer(): React.ReactElement {
   const folderKey = decodeURIComponent(String(params.employeeKey ?? ""));
   const documentParam = decodeURIComponent(String(params.documentId ?? ""));
   const sessionId = searchParams.get("sessionId") ?? "";
+  const sessionSource = searchParams.get("sessionSource") ?? "";
 
   const [htmlView, setHtmlView] = useState<ReportHtmlView | null>(null);
   const [dashboardVisual, setDashboardVisual] = useState<EmployeeDashboardVisual | null>(null);
@@ -83,8 +85,15 @@ export function EmployeeReportViewer(): React.ReactElement {
   const htmlPrintRef = useRef<HTMLDivElement>(null);
 
   const buildReportHref = useCallback(
-    (nextSessionId: string): string => {
-      const query = new URLSearchParams({ sessionId: nextSessionId });
+    (next: FolderSelectedReportSessionRef | string): string => {
+      const ref =
+        typeof next === "string"
+          ? ({ source: "audit" as const, sessionId: next } satisfies FolderSelectedReportSessionRef)
+          : next;
+      const query = new URLSearchParams({
+        sessionId: ref.sessionId,
+        sessionSource: ref.source,
+      });
       return `/admin/results/${encodeURIComponent(folderKey)}/report/${encodeURIComponent(documentParam)}?${query.toString()}`;
     },
     [documentParam, folderKey]
@@ -223,40 +232,43 @@ export function EmployeeReportViewer(): React.ReactElement {
             ? [{ sessionId: "folder", source: "proctor", label: "Все прохождения", createdAt: "" }]
             : folderBody.folder.reportSessions.filter((item) => sources.has(item.source));
 
-        const storedSessionId = readFolderSelectedReportSessionId(folderKey);
-        const preferredSessionId =
-          documentId === "violations_report"
-            ? "folder"
-            : (sessionId && compatibleSessions.some((item) => item.sessionId === sessionId)
-                ? sessionId
-                : null) ??
-              (storedSessionId &&
-              compatibleSessions.some((item) => item.sessionId === storedSessionId)
-                ? storedSessionId
-                : null) ??
-              compatibleSessions[0]?.sessionId ??
-              "";
-
-        if (!preferredSessionId) {
+        const preferred = _resolvePreferredReportSession({
+          documentId,
+          compatibleSessions,
+          sessionId,
+          sessionSource,
+          stored: readFolderSelectedReportSession(folderKey),
+        });
+        if (!preferred) {
           setError("Нет доступных сессий для просмотра отчёта.");
           setLoading(false);
           return;
         }
 
-        if (sessionId !== preferredSessionId) {
-          if (preferredSessionId !== "folder") {
-            writeFolderSelectedReportSessionId(folderKey, preferredSessionId);
+        const urlMatches =
+          sessionId === preferred.sessionId &&
+          (preferred.sessionId === "folder" || sessionSource === preferred.source);
+        if (!urlMatches) {
+          if (preferred.sessionId !== "folder") {
+            writeFolderSelectedReportSession(folderKey, preferred);
           }
-          router.replace(buildReportHref(preferredSessionId));
+          router.replace(buildReportHref(preferred));
           return;
         }
-
-        if (preferredSessionId !== "folder") {
-          writeFolderSelectedReportSessionId(folderKey, preferredSessionId);
+        if (preferred.sessionId !== "folder") {
+          writeFolderSelectedReportSession(folderKey, preferred);
         }
+
         setActiveSessionLabel(
-          compatibleSessions.find((item) => item.sessionId === preferredSessionId)?.label ?? null
+          preferred.sessionId === "folder"
+            ? "Все прохождения"
+            : (compatibleSessions.find(
+                (item) =>
+                  item.sessionId === preferred.sessionId && item.source === preferred.source
+              )?.label ?? null)
         );
+
+        const preferredSessionId = preferred.sessionId;
 
         if (isDashboard) {
           setDashboardVisual(folderBody.folder.dashboardVisual ?? null);
@@ -300,7 +312,7 @@ export function EmployeeReportViewer(): React.ReactElement {
 
     void load();
     return () => abort.abort();
-  }, [buildReportHref, documentId, folderKey, isDashboard, isPdf, router, sessionId]);
+  }, [buildReportHref, documentId, folderKey, isDashboard, isPdf, router, sessionId, sessionSource]);
 
   if (!documentId) {
     return <p className={adminPanelMutedTextClass}>Неизвестный тип отчёта.</p>;
@@ -352,7 +364,15 @@ export function EmployeeReportViewer(): React.ReactElement {
           <Link
             href={buildEmployeeFolderHref(
               folderKey,
-              sessionId && sessionId !== "folder" ? sessionId : null
+              sessionId && sessionId !== "folder"
+                ? {
+                    sessionId,
+                    source:
+                      sessionSource === "screening" || sessionSource === "audit"
+                        ? sessionSource
+                        : "audit",
+                  }
+                : null
             )}
             className="inline-flex h-11 min-h-[44px] items-center justify-center rounded-full bg-[var(--admin-surface)] px-4 text-[14px] font-medium text-[var(--admin-text)] shadow-[var(--admin-shadow-card)] hover:bg-[var(--admin-surface-muted)]"
           >
@@ -835,6 +855,71 @@ function _formatRecordingDuration(durationMs: number): string {
   const min = Math.floor(totalSec / 60);
   const sec = totalSec % 60;
   return `${String(min).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
+}
+
+function _resolvePreferredReportSession(input: {
+  documentId: EmployeeDocumentSlotId;
+  compatibleSessions: ReadonlyArray<{
+    sessionId: string;
+    source: string;
+    label: string;
+    createdAt: string;
+  }>;
+  sessionId: string;
+  sessionSource: string;
+  stored: FolderSelectedReportSessionRef | null;
+}): FolderSelectedReportSessionRef | null {
+  if (input.documentId === "violations_report") {
+    return { source: "audit", sessionId: "folder" };
+  }
+
+  const fromUrlExact =
+    input.sessionId.length > 0
+      ? input.compatibleSessions.find(
+          (item) =>
+            item.sessionId === input.sessionId &&
+            (input.sessionSource.length === 0 || item.source === input.sessionSource)
+        )
+      : null;
+  if (fromUrlExact && (fromUrlExact.source === "audit" || fromUrlExact.source === "screening")) {
+    return { source: fromUrlExact.source, sessionId: fromUrlExact.sessionId };
+  }
+
+  const fromUrlLoose =
+    input.sessionId.length > 0
+      ? input.compatibleSessions.find((item) => item.sessionId === input.sessionId)
+      : null;
+  if (fromUrlLoose && (fromUrlLoose.source === "audit" || fromUrlLoose.source === "screening")) {
+    return { source: fromUrlLoose.source, sessionId: fromUrlLoose.sessionId };
+  }
+
+  if (input.stored) {
+    const fromStoredExact = input.compatibleSessions.find(
+      (item) =>
+        item.sessionId === input.stored?.sessionId && item.source === input.stored.source
+    );
+    if (
+      fromStoredExact &&
+      (fromStoredExact.source === "audit" || fromStoredExact.source === "screening")
+    ) {
+      return { source: fromStoredExact.source, sessionId: fromStoredExact.sessionId };
+    }
+    const fromStoredLoose = input.compatibleSessions.find(
+      (item) => item.sessionId === input.stored?.sessionId
+    );
+    if (
+      fromStoredLoose &&
+      (fromStoredLoose.source === "audit" || fromStoredLoose.source === "screening")
+    ) {
+      return { source: fromStoredLoose.source, sessionId: fromStoredLoose.sessionId };
+    }
+  }
+
+  const first = input.compatibleSessions[0];
+  if (!first || (first.source !== "audit" && first.source !== "screening")) {
+    return null;
+  }
+  return { source: first.source, sessionId: first.sessionId };
 }
 
 function _emptyDashboardVisual(): EmployeeDashboardVisual {
