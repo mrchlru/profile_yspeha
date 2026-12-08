@@ -19,6 +19,11 @@ import {
   printHtmlFragment,
   printIframeContent,
 } from "@/lib/admin/documentViewerActions";
+import {
+  buildEmployeeFolderHref,
+  readFolderSelectedReportSessionId,
+  writeFolderSelectedReportSessionId,
+} from "@/lib/admin/folderSelectedReportSession";
 import { formatMoscowDateTime } from "@/lib/datetime/moscowTime";
 import { maslachManagerTrafficLightStyle } from "@/lib/burnout/maslachManagerTrafficLightStyles";
 import {
@@ -61,9 +66,7 @@ export function EmployeeReportViewer(): React.ReactElement {
 
   const [htmlView, setHtmlView] = useState<ReportHtmlView | null>(null);
   const [dashboardVisual, setDashboardVisual] = useState<EmployeeDashboardVisual | null>(null);
-  const [sessions, setSessions] = useState<
-    ReadonlyArray<{ sessionId: string; source: string; label: string; createdAt: string }>
-  >([]);
+  const [activeSessionLabel, setActiveSessionLabel] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [pdfCacheBust, setPdfCacheBust] = useState(0);
@@ -175,6 +178,8 @@ export function EmployeeReportViewer(): React.ReactElement {
   }, [documentId, folderKey, isDashboard, isPdf, sessionId]);
 
   useEffect(() => {
+    const abort = new AbortController();
+
     async function load(): Promise<void> {
       if (!folderKey || !documentId) {
         setError("Некорректный адрес отчёта.");
@@ -184,11 +189,12 @@ export function EmployeeReportViewer(): React.ReactElement {
 
       setLoading(true);
       setError(null);
+      setHtmlView(null);
 
       try {
         const folderRes = await fetch(
           `/api/admin/results?folderKey=${encodeURIComponent(folderKey)}`,
-          { cache: "no-store" }
+          { cache: "no-store", signal: abort.signal }
         );
         const folderBody = (await folderRes.json()) as {
           folder?: {
@@ -202,6 +208,9 @@ export function EmployeeReportViewer(): React.ReactElement {
           };
           error?: string;
         };
+        if (abort.signal.aborted) {
+          return;
+        }
         if (!folderRes.ok || !folderBody.folder) {
           setError(folderBody.error ?? "Папка не найдена.");
           setLoading(false);
@@ -213,22 +222,41 @@ export function EmployeeReportViewer(): React.ReactElement {
           documentId === "violations_report"
             ? [{ sessionId: "folder", source: "proctor", label: "Все прохождения", createdAt: "" }]
             : folderBody.folder.reportSessions.filter((item) => sources.has(item.source));
-        setSessions(compatibleSessions);
 
-        const activeSessionId =
+        const storedSessionId = readFolderSelectedReportSessionId(folderKey);
+        const preferredSessionId =
           documentId === "violations_report"
             ? "folder"
-            : sessionId || compatibleSessions[0]?.sessionId || "";
-        if (!activeSessionId) {
+            : (sessionId && compatibleSessions.some((item) => item.sessionId === sessionId)
+                ? sessionId
+                : null) ??
+              (storedSessionId &&
+              compatibleSessions.some((item) => item.sessionId === storedSessionId)
+                ? storedSessionId
+                : null) ??
+              compatibleSessions[0]?.sessionId ??
+              "";
+
+        if (!preferredSessionId) {
           setError("Нет доступных сессий для просмотра отчёта.");
           setLoading(false);
           return;
         }
 
-        if (!sessionId && compatibleSessions[0]) {
-          router.replace(buildReportHref(compatibleSessions[0].sessionId));
+        if (sessionId !== preferredSessionId) {
+          if (preferredSessionId !== "folder") {
+            writeFolderSelectedReportSessionId(folderKey, preferredSessionId);
+          }
+          router.replace(buildReportHref(preferredSessionId));
           return;
         }
+
+        if (preferredSessionId !== "folder") {
+          writeFolderSelectedReportSessionId(folderKey, preferredSessionId);
+        }
+        setActiveSessionLabel(
+          compatibleSessions.find((item) => item.sessionId === preferredSessionId)?.label ?? null
+        );
 
         if (isDashboard) {
           setDashboardVisual(folderBody.folder.dashboardVisual ?? null);
@@ -245,9 +273,12 @@ export function EmployeeReportViewer(): React.ReactElement {
 
         setDashboardVisual(null);
         const viewRes = await fetch(
-          `/api/admin/reports/view?folderKey=${encodeURIComponent(folderKey)}&documentId=${encodeURIComponent(documentId)}&sessionId=${encodeURIComponent(activeSessionId)}`,
-          { cache: "no-store" }
+          `/api/admin/reports/view?folderKey=${encodeURIComponent(folderKey)}&documentId=${encodeURIComponent(documentId)}&sessionId=${encodeURIComponent(preferredSessionId)}`,
+          { cache: "no-store", signal: abort.signal }
         );
+        if (abort.signal.aborted) {
+          return;
+        }
         const viewBody = (await viewRes.json()) as { view?: ReportHtmlView; error?: string };
         if (!viewRes.ok || !viewBody.view) {
           setError(viewBody.error ?? "Не удалось загрузить отчёт.");
@@ -255,14 +286,20 @@ export function EmployeeReportViewer(): React.ReactElement {
           return;
         }
         setHtmlView(viewBody.view);
-      } catch {
+      } catch (err) {
+        if (abort.signal.aborted || (err instanceof DOMException && err.name === "AbortError")) {
+          return;
+        }
         setError("Сеть недоступна. Попробуйте ещё раз.");
       } finally {
-        setLoading(false);
+        if (!abort.signal.aborted) {
+          setLoading(false);
+        }
       }
     }
 
     void load();
+    return () => abort.abort();
   }, [buildReportHref, documentId, folderKey, isDashboard, isPdf, router, sessionId]);
 
   if (!documentId) {
@@ -313,7 +350,10 @@ export function EmployeeReportViewer(): React.ReactElement {
             />
           ) : null}
           <Link
-            href={`/admin/results/${encodeURIComponent(folderKey)}`}
+            href={buildEmployeeFolderHref(
+              folderKey,
+              sessionId && sessionId !== "folder" ? sessionId : null
+            )}
             className="inline-flex h-11 min-h-[44px] items-center justify-center rounded-full bg-[var(--admin-surface)] px-4 text-[14px] font-medium text-[var(--admin-text)] shadow-[var(--admin-shadow-card)] hover:bg-[var(--admin-surface-muted)]"
           >
             ← К папке
@@ -321,24 +361,15 @@ export function EmployeeReportViewer(): React.ReactElement {
         </div>
       </div>
 
-      {sessions.length > 1 ? (
+      {activeSessionLabel ? (
         <div className={`px-5 py-4 ${adminPanelCardClass}`}>
-          <p className={`${adminPanelMutedTextClass} mb-2`}>Выберите прохождение:</p>
-          <div className="flex flex-wrap gap-2">
-            {sessions.map((item) => (
-              <Link
-                key={item.sessionId}
-                href={buildReportHref(item.sessionId)}
-                className={`rounded-full px-4 py-2 text-[13px] font-bold ${
-                  (sessionId || sessions[0]?.sessionId) === item.sessionId
-                    ? "bg-[var(--admin-accent)] text-white"
-                    : "bg-white/70 text-[#5F5E5E]"
-                }`}
-              >
-                {item.label}
-              </Link>
-            ))}
-          </div>
+          <p className={adminPanelMutedTextClass}>
+            Прохождение:{" "}
+            <span className="font-semibold text-[#5F5E5E]">{activeSessionLabel}</span>
+          </p>
+          <p className={`mt-1 text-[13px] ${adminPanelMutedTextClass}`}>
+            Чтобы сменить дату, вернитесь в папку и выберите прохождение в блоке «Документы».
+          </p>
         </div>
       ) : null}
 
@@ -381,7 +412,7 @@ export function EmployeeReportViewer(): React.ReactElement {
       ) : null}
 
       {!loading && !error && htmlView ? (
-        <div ref={htmlPrintRef}>
+        <div ref={htmlPrintRef} key={sessionId || "report"}>
           <ReportHtmlContent view={htmlView} folderKey={folderKey} />
         </div>
       ) : null}
@@ -435,12 +466,12 @@ function ReportHtmlContent({
   }
 
   if (view.kind === "audit_brief") {
+    const activityLabel = view.generatedAt ?? formatMoscowDateTime(view.createdAt);
     return (
       <div className={`space-y-4 px-6 py-6 ${adminPanelCardClass}`}>
         <h3 className={adminPanelSectionTitleClass}>{view.title}</h3>
         <p className={adminPanelMutedTextClass}>
-          {view.fullName} ·{" "}
-          {formatMoscowDateTime(view.createdAt)}
+          {view.fullName} · {activityLabel}
         </p>
         {view.burnoutPiCritical ? (
           <p className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
