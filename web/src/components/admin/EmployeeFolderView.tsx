@@ -15,8 +15,10 @@ import type { EmployeeFolderDetail, EmployeeDocumentSlot } from "@/lib/admin/emp
 import { documentReportSourceCandidates } from "@/lib/admin/documentReportSource";
 import {
   buildEmployeeFolderHref,
-  readFolderSelectedReportSessionId,
-  writeFolderSelectedReportSessionId,
+  buildFolderReportSessionKey,
+  readFolderSelectedReportSession,
+  writeFolderSelectedReportSession,
+  type FolderSelectedReportSessionRef,
 } from "@/lib/admin/folderSelectedReportSession";
 import type {
   SubtestSimilarityAlert,
@@ -54,7 +56,7 @@ export function EmployeeFolderView(): React.ReactElement {
   const [folder, setFolder] = useState<EmployeeFolderDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [selectedSessionId, setSelectedSessionId] = useState<string>("");
+  const [selectedSessionKey, setSelectedSessionKey] = useState<string>("");
   const [similarityAlerts, setSimilarityAlerts] = useState<ReadonlyArray<SubtestSimilarityAlert>>([]);
   const [similaritySummary, setSimilaritySummary] = useState<SubtestSimilarityFolderSummary | null>(null);
   const [similarityThreshold, setSimilarityThreshold] = useState(65);
@@ -63,6 +65,7 @@ export function EmployeeFolderView(): React.ReactElement {
   const [similarityLoading, setSimilarityLoading] = useState(true);
   const isFullAdmin = session.status === "authenticated" && session.role === ADMIN_ROLE_ADMIN;
   const sessionIdFromUrl = searchParams.get("sessionId") ?? "";
+  const sessionSourceFromUrl = searchParams.get("sessionSource") ?? "";
 
   const loadFolder = useCallback(async (): Promise<void> => {
     setLoading(true);
@@ -138,39 +141,67 @@ export function EmployeeFolderView(): React.ReactElement {
 
   useEffect(() => {
     if (!folder || folder.reportSessions.length === 0) {
-      setSelectedSessionId("");
+      setSelectedSessionKey("");
       return;
     }
-    const availableIds = new Set(folder.reportSessions.map((item) => item.sessionId));
-    const fromStorage = readFolderSelectedReportSessionId(folderKey);
+    const available = new Map(
+      folder.reportSessions.map((item) => [
+        buildFolderReportSessionKey(item.source, item.sessionId),
+        item,
+      ])
+    );
+    const fromUrl = _refFromUrl(sessionIdFromUrl, sessionSourceFromUrl, folder.reportSessions);
+    const fromStorage = readFolderSelectedReportSession(folderKey);
+    const fromStorageMatch =
+      fromStorage &&
+      available.has(buildFolderReportSessionKey(fromStorage.source, fromStorage.sessionId))
+        ? fromStorage
+        : _legacyMatchBySessionId(fromStorage?.sessionId ?? null, folder.reportSessions);
     const preferred =
-      (sessionIdFromUrl && availableIds.has(sessionIdFromUrl) ? sessionIdFromUrl : null) ??
-      (fromStorage && availableIds.has(fromStorage) ? fromStorage : null) ??
-      folder.reportSessions[0]?.sessionId ??
-      "";
-    setSelectedSessionId(preferred);
-    if (preferred) {
-      writeFolderSelectedReportSessionId(folderKey, preferred);
-      if (sessionIdFromUrl !== preferred) {
-        router.replace(buildEmployeeFolderHref(folderKey, preferred), { scroll: false });
-      }
-    }
-  }, [folder, folderKey, router, sessionIdFromUrl]);
+      fromUrl ??
+      fromStorageMatch ??
+      ({
+        source: folder.reportSessions[0].source,
+        sessionId: folder.reportSessions[0].sessionId,
+      } satisfies FolderSelectedReportSessionRef);
 
-  const selectedSessionLabel = useMemo(() => {
-    if (!folder || !selectedSessionId) {
+    const preferredKey = buildFolderReportSessionKey(preferred.source, preferred.sessionId);
+    setSelectedSessionKey(preferredKey);
+    writeFolderSelectedReportSession(folderKey, preferred);
+
+    const urlKey = fromUrl
+      ? buildFolderReportSessionKey(fromUrl.source, fromUrl.sessionId)
+      : "";
+    if (urlKey !== preferredKey) {
+      router.replace(buildEmployeeFolderHref(folderKey, preferred), { scroll: false });
+    }
+  }, [folder, folderKey, router, sessionIdFromUrl, sessionSourceFromUrl]);
+
+  const selectedSession = useMemo(() => {
+    if (!folder || !selectedSessionKey) {
       return null;
     }
-    return folder.reportSessions.find((item) => item.sessionId === selectedSessionId)?.label ?? null;
-  }, [folder, selectedSessionId]);
+    return (
+      folder.reportSessions.find(
+        (item) => buildFolderReportSessionKey(item.source, item.sessionId) === selectedSessionKey
+      ) ?? null
+    );
+  }, [folder, selectedSessionKey]);
 
-  function handleSelectReportSession(sessionId: string): void {
-    if (!folderKey || sessionId.length === 0) {
+  function handleSelectReportSession(
+    item: EmployeeFolderDetail["reportSessions"][number]
+  ): void {
+    if (!folderKey || item.sessionId.length === 0) {
       return;
     }
-    setSelectedSessionId(sessionId);
-    writeFolderSelectedReportSessionId(folderKey, sessionId);
-    router.replace(buildEmployeeFolderHref(folderKey, sessionId), { scroll: false });
+    const ref: FolderSelectedReportSessionRef = {
+      source: item.source,
+      sessionId: item.sessionId,
+    };
+    const nextKey = buildFolderReportSessionKey(ref.source, ref.sessionId);
+    setSelectedSessionKey(nextKey);
+    writeFolderSelectedReportSession(folderKey, ref);
+    router.replace(buildEmployeeFolderHref(folderKey, ref), { scroll: false });
   }
 
   if (loading) {
@@ -263,27 +294,31 @@ export function EmployeeFolderView(): React.ReactElement {
             <p className={`${adminPanelMutedTextClass} mb-2`}>Дата прохождения:</p>
             <div className="flex flex-wrap gap-2">
               {folder.reportSessions.map((item) => {
-                const active = selectedSessionId === item.sessionId;
+                const itemKey = buildFolderReportSessionKey(item.source, item.sessionId);
+                const active = selectedSessionKey === itemKey;
                 return (
                   <button
-                    key={`${item.source}-${item.sessionId}`}
+                    key={itemKey}
                     type="button"
-                    onClick={() => handleSelectReportSession(item.sessionId)}
+                    onClick={() => handleSelectReportSession(item)}
                     className={`rounded-full px-4 py-2 text-[13px] font-bold transition ${
                       active
-                        ? "bg-[var(--admin-accent)] text-white"
-                        : "bg-white/70 text-[#5F5E5E] hover:bg-white"
+                        ? "bg-[var(--admin-accent)] text-white shadow-[var(--admin-shadow-segment)]"
+                        : "bg-[var(--admin-surface-muted)] text-[var(--admin-text-2)] ring-1 ring-[var(--admin-hairline)] hover:bg-[var(--admin-field)]"
                     }`}
                     aria-pressed={active}
                   >
                     {item.label}
+                    <span className={`ml-2 text-[11px] font-semibold ${active ? "text-white/80" : "text-[var(--admin-text-3)]"}`}>
+                      {item.source === "audit" ? "аудит" : "скрининг"}
+                    </span>
                   </button>
                 );
               })}
             </div>
-            {selectedSessionLabel ? (
+            {selectedSession ? (
               <p className={`mt-3 text-[13px] ${adminPanelMutedTextClass}`}>
-                Отчёты ниже откроются для: {selectedSessionLabel}
+                Отчёты ниже откроются для: {selectedSession.label}
               </p>
             ) : null}
           </div>
@@ -304,7 +339,7 @@ export function EmployeeFolderView(): React.ReactElement {
                 folderKey={folderKey}
                 reportSessions={folder.reportSessions}
                 attestationSessions={folder.attestationSessions}
-                selectedSessionId={selectedSessionId}
+                selectedSession={selectedSession}
                 onRegenerated={loadFolder}
               />
             ))
@@ -459,14 +494,14 @@ function DocumentCard({
   folderKey,
   reportSessions,
   attestationSessions,
-  selectedSessionId,
+  selectedSession,
   onRegenerated,
 }: {
   doc: EmployeeDocumentSlot;
   folderKey: string;
   reportSessions: EmployeeFolderDetail["reportSessions"];
   attestationSessions: EmployeeFolderDetail["attestationSessions"];
-  selectedSessionId: string;
+  selectedSession: EmployeeFolderDetail["reportSessions"][number] | null;
   onRegenerated: () => void | Promise<void>;
 }): React.ReactElement {
   const reportHref = _buildDocumentReportHref(
@@ -474,14 +509,14 @@ function DocumentCard({
     folderKey,
     reportSessions,
     attestationSessions,
-    selectedSessionId
+    selectedSession
   );
   const regenerateTarget = _resolveDocumentRegenerateTarget(
     doc,
     folderKey,
     reportSessions,
     attestationSessions,
-    selectedSessionId
+    selectedSession
   );
 
   const unavailable = !doc.available || doc.viewKind === "none";
@@ -544,7 +579,7 @@ function _resolveDocumentRegenerateTarget(
   folderKey: string,
   reportSessions: EmployeeFolderDetail["reportSessions"],
   attestationSessions: EmployeeFolderDetail["attestationSessions"],
-  selectedSessionId: string
+  selectedSession: EmployeeFolderDetail["reportSessions"][number] | null
 ):
   | {
       sessionId: string;
@@ -576,7 +611,7 @@ function _resolveDocumentRegenerateTarget(
     doc.id,
     folderKey,
     reportSessions,
-    selectedSessionId
+    selectedSession
   );
   if (!session) {
     return null;
@@ -593,7 +628,7 @@ function _buildDocumentReportHref(
   folderKey: string,
   reportSessions: EmployeeFolderDetail["reportSessions"],
   attestationSessions: EmployeeFolderDetail["attestationSessions"],
-  selectedSessionId: string
+  selectedSession: EmployeeFolderDetail["reportSessions"][number] | null
 ): string | null {
   if (!doc.available || doc.viewKind === "none") {
     return null;
@@ -626,13 +661,16 @@ function _buildDocumentReportHref(
     doc.id,
     folderKey,
     reportSessions,
-    selectedSessionId
+    selectedSession
   );
   if (!session) {
     return null;
   }
 
-  const query = new URLSearchParams({ sessionId: session.sessionId });
+  const query = new URLSearchParams({
+    sessionId: session.sessionId,
+    sessionSource: session.source,
+  });
   return `/admin/results/${encodeURIComponent(folderKey)}/report/${encodeURIComponent(doc.id)}?${query.toString()}`;
 }
 
@@ -640,15 +678,16 @@ function _resolveSelectedReportSession(
   documentId: EmployeeDocumentSlot["id"],
   folderKey: string,
   reportSessions: EmployeeFolderDetail["reportSessions"],
-  selectedSessionId: string
+  selectedSession: EmployeeFolderDetail["reportSessions"][number] | null
 ): EmployeeFolderDetail["reportSessions"][number] | null {
   const sources = documentReportSourceCandidates(documentId, folderKey);
-  if (selectedSessionId.length > 0) {
-    const selected = reportSessions.find(
-      (item) => item.sessionId === selectedSessionId && sources.includes(item.source)
+  if (selectedSession && sources.includes(selectedSession.source)) {
+    const exact = reportSessions.find(
+      (item) =>
+        item.sessionId === selectedSession.sessionId && item.source === selectedSession.source
     );
-    if (selected) {
-      return selected;
+    if (exact) {
+      return exact;
     }
   }
   return (
@@ -656,6 +695,44 @@ function _resolveSelectedReportSession(
       .map((source) => reportSessions.find((item) => item.source === source))
       .find((item): item is NonNullable<typeof item> => Boolean(item)) ?? null
   );
+}
+
+function _refFromUrl(
+  sessionId: string,
+  sessionSource: string,
+  reportSessions: EmployeeFolderDetail["reportSessions"]
+): FolderSelectedReportSessionRef | null {
+  if (!sessionId) {
+    return null;
+  }
+  if (sessionSource === "audit" || sessionSource === "screening") {
+    const exact = reportSessions.find(
+      (item) => item.sessionId === sessionId && item.source === sessionSource
+    );
+    if (exact) {
+      return { source: exact.source, sessionId: exact.sessionId };
+    }
+  }
+  return _legacyMatchBySessionId(sessionId, reportSessions);
+}
+
+function _legacyMatchBySessionId(
+  sessionId: string | null,
+  reportSessions: EmployeeFolderDetail["reportSessions"]
+): FolderSelectedReportSessionRef | null {
+  if (!sessionId) {
+    return null;
+  }
+  const matches = reportSessions.filter((item) => item.sessionId === sessionId);
+  if (matches.length === 0) {
+    return null;
+  }
+  const preferred =
+    matches.find((item) => item.source === "audit") ?? matches[0] ?? null;
+  if (!preferred) {
+    return null;
+  }
+  return { source: preferred.source, sessionId: preferred.sessionId };
 }
 
 type SessionRowProps = {
