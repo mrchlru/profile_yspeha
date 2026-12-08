@@ -1036,7 +1036,12 @@ export async function getEmployeeFolderDetail(
     parseStoredAuditReportJson(storedAuditReport)
   );
   const dashboardVisual = buildEmployeeDashboardVisual(dashboardSource);
-  const markedCompleteWithoutReport = await _listMarkedCompleteWithoutReport(folderKey);
+  const markedCompleteWithoutReport = await _listMarkedCompleteWithoutReport(folderKey, {
+    hasSpecialistScreening: specialistScreeningSessions.length > 0,
+    hasBurnout: burnoutSessions.length > 0,
+    hasAttestation: attestationSessions.length > 0,
+    hasProfSbEducation: profSbEducationSessions.length > 0,
+  });
 
   return {
     ...summary,
@@ -1055,7 +1060,13 @@ export async function getEmployeeFolderDetail(
 }
 
 async function _listMarkedCompleteWithoutReport(
-  folderKey: string
+  folderKey: string,
+  folderHasReport: {
+    hasSpecialistScreening: boolean;
+    hasBurnout: boolean;
+    hasAttestation: boolean;
+    hasProfSbEducation: boolean;
+  }
 ): Promise<EmployeeFolderDetail["markedCompleteWithoutReport"]> {
   const invites = await prisma.accessInvite.findMany({
     where: {
@@ -1083,6 +1094,17 @@ async function _listMarkedCompleteWithoutReport(
     if (!isTestKind(invite.testKind) || invite.usedAt === null) {
       continue;
     }
+    // Старый «пройденный» код без ответов не пугаем, если в папке уже есть отчёт
+    // по другому коду того же теста (частый кейс после повторного приглашения).
+    if (
+      (invite.testKind === TEST_KIND_SPECIALIST_SCREENING &&
+        folderHasReport.hasSpecialistScreening) ||
+      (invite.testKind === TEST_KIND_BURNOUT && folderHasReport.hasBurnout) ||
+      (invite.testKind === TEST_KIND_ATTESTATION && folderHasReport.hasAttestation) ||
+      (invite.testKind === TEST_KIND_PROF_SB_EDUCATION && folderHasReport.hasProfSbEducation)
+    ) {
+      continue;
+    }
     const hasSession = await _inviteHasStoredAnswers(invite.code, invite.testKind);
     if (hasSession) {
       continue;
@@ -1103,30 +1125,91 @@ async function _inviteHasStoredAnswers(code: string, testKind: string): Promise<
       where: { accessInviteCode: code },
       select: { answers: true },
     });
-    return _jsonObjectHasKeys(row?.answers);
+    if (_jsonObjectHasKeys(row?.answers)) {
+      return true;
+    }
+    return _hasOrphanAnswersForInviteCode(code, "specialist_screening");
   }
   if (testKind === TEST_KIND_BURNOUT) {
     const row = await prisma.burnoutSubmission.findFirst({
       where: { accessInviteCode: code },
       select: { answers: true },
     });
-    return _jsonObjectHasKeys(row?.answers);
+    if (_jsonObjectHasKeys(row?.answers)) {
+      return true;
+    }
+    return _hasOrphanAnswersForInviteCode(code, "burnout");
   }
   if (testKind === TEST_KIND_ATTESTATION) {
     const row = await prisma.attestationSubmission.findFirst({
       where: { accessInviteCode: code },
       select: { answers: true },
     });
-    return _jsonObjectHasKeys(row?.answers);
+    if (_jsonObjectHasKeys(row?.answers)) {
+      return true;
+    }
+    return _hasOrphanAnswersForInviteCode(code, "attestation");
   }
   if (testKind === TEST_KIND_PROF_SB_EDUCATION) {
     const row = await prisma.profSbEducationSubmission.findFirst({
       where: { accessInviteCode: code },
       select: { answers: true },
     });
-    return _jsonObjectHasKeys(row?.answers);
+    if (_jsonObjectHasKeys(row?.answers)) {
+      return true;
+    }
+    return _hasOrphanAnswersForInviteCode(code, "prof_sb_education");
   }
   return false;
+}
+
+/**
+ * Проверяет ответы без accessInviteCode по ФИО из приглашения (legacy sync).
+ */
+async function _hasOrphanAnswersForInviteCode(
+  code: string,
+  kind: "specialist_screening" | "burnout" | "attestation" | "prof_sb_education"
+): Promise<boolean> {
+  const invite = await prisma.accessInvite.findFirst({
+    where: { code },
+    select: { candidateFirstName: true, candidateLastName: true },
+  });
+  const firstName = invite?.candidateFirstName?.trim() ?? "";
+  const lastName = invite?.candidateLastName?.trim() ?? "";
+  if (firstName.length === 0 || lastName.length === 0) {
+    return false;
+  }
+  const where = {
+    accessInviteCode: null,
+    firstName: { equals: firstName, mode: "insensitive" as const },
+    lastName: { equals: lastName, mode: "insensitive" as const },
+  };
+  if (kind === "specialist_screening") {
+    const row = await prisma.specialistScreeningSubmission.findFirst({
+      where,
+      select: { answers: true },
+    });
+    return _jsonObjectHasKeys(row?.answers);
+  }
+  if (kind === "burnout") {
+    const row = await prisma.burnoutSubmission.findFirst({
+      where,
+      select: { answers: true },
+    });
+    return _jsonObjectHasKeys(row?.answers);
+  }
+  if (kind === "attestation") {
+    const row = await prisma.attestationSubmission.findFirst({
+      where,
+      select: { answers: true },
+    });
+    return _jsonObjectHasKeys(row?.answers);
+  }
+  const row = await prisma.profSbEducationSubmission.findFirst({
+    where,
+    select: { answers: true },
+  });
+  return _jsonObjectHasKeys(row?.answers);
 }
 
 function _jsonObjectHasKeys(value: unknown): boolean {
