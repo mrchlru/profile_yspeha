@@ -1,8 +1,13 @@
 import { normalizeAccessCode } from "@/lib/access/accessCode";
 import { markAccessCodeUsed } from "@/lib/access/markAccessCodeUsed";
 import {
+  isAttestationTestKind,
   isAuditAccessTestKind,
+  isBurnoutTestKind,
+  isProfSbEducationTestKind,
+  isSpecialistScreeningTestKind,
   isTestKind,
+  TEST_KIND_LABELS,
   TEST_KIND_SCREENING,
   type TestKind,
 } from "@/lib/access/testKinds";
@@ -30,6 +35,8 @@ export type CompleteAccessInviteSessionResult = {
 
 /**
  * Принудительно завершает прохождение: дособирает отчёты из БД и помечает код «Пройден».
+ * Без сохранённых ответов код не помечается «пройден» (кроме явного forceMarkUsed) —
+ * иначе в результатах появляется чип теста без отчёта в папке.
  */
 export async function completeAccessInviteSessionAdmin(input: {
   inviteId?: string;
@@ -49,10 +56,12 @@ export async function completeAccessInviteSessionAdmin(input: {
   const warnings: string[] = [];
   let auditFinalize: FinalizeIncompleteAuditResult | null = null;
   let screening: RunScreeningReportPipelineForStoredInviteResult | null = null;
+  let hasStoredAnswers = false;
 
   if (isAuditAccessTestKind(testKind)) {
     const auditSessionId = await findAuditSessionIdForAccessInvite(accessCode);
     if (auditSessionId !== null) {
+      hasStoredAnswers = true;
       try {
         auditFinalize = await finalizeIncompleteAuditSubmission({
           sessionId: auditSessionId,
@@ -73,11 +82,68 @@ export async function completeAccessInviteSessionAdmin(input: {
 
   if (testKind === TEST_KIND_SCREENING) {
     screening = await runScreeningReportPipelineForStoredInvite(accessCode);
+    hasStoredAnswers = screening.ok === true;
     if (screening.ok === false) {
       warnings.push(
         screening.reason === "incomplete_steps"
           ? "Анкета скрининга неполная — отчёт КОТ не собран"
           : "Не удалось собрать отчёт КОТ из сохранённых данных"
+      );
+    }
+  }
+
+  if (isSpecialistScreeningTestKind(testKind)) {
+    const linked = await _linkStandaloneSubmissionToFolder({
+      accessCode,
+      candidateFolderKey: invite.candidateFolderKey,
+      kind: "specialist_screening",
+    });
+    hasStoredAnswers = linked.found;
+    if (!linked.found) {
+      warnings.push(
+        `Нет сохранённых ответов для «${TEST_KIND_LABELS.specialist_screening}» — в папке нечему появиться`
+      );
+    }
+  }
+
+  if (isBurnoutTestKind(testKind)) {
+    const linked = await _linkStandaloneSubmissionToFolder({
+      accessCode,
+      candidateFolderKey: invite.candidateFolderKey,
+      kind: "burnout",
+    });
+    hasStoredAnswers = linked.found;
+    if (!linked.found) {
+      warnings.push(
+        `Нет сохранённых ответов для «${TEST_KIND_LABELS.burnout}» — в папке нечему появиться`
+      );
+    }
+  }
+
+  if (isAttestationTestKind(testKind)) {
+    const linked = await _linkStandaloneSubmissionToFolder({
+      accessCode,
+      candidateFolderKey: invite.candidateFolderKey,
+      kind: "attestation",
+    });
+    hasStoredAnswers = linked.found;
+    if (!linked.found) {
+      warnings.push(
+        `Нет сохранённых ответов для «${TEST_KIND_LABELS.attestation}» — в папке нечему появиться`
+      );
+    }
+  }
+
+  if (isProfSbEducationTestKind(testKind)) {
+    const linked = await _linkStandaloneSubmissionToFolder({
+      accessCode,
+      candidateFolderKey: invite.candidateFolderKey,
+      kind: "prof_sb_education",
+    });
+    hasStoredAnswers = linked.found;
+    if (!linked.found) {
+      warnings.push(
+        `Нет сохранённых ответов для «${TEST_KIND_LABELS.prof_sb_education}» — в папке нечему появиться`
       );
     }
   }
@@ -95,12 +161,26 @@ export async function completeAccessInviteSessionAdmin(input: {
       startedAt: invite.startedAt,
       expiresAt: invite.expiresAt,
     });
+    const canMarkBecauseData =
+      hasStoredAnswers ||
+      auditFinalize !== null ||
+      (screening !== null && screening.ok === true);
     const canForce =
-      input.forceMarkUsed === true || status === INVITE_STATUS_IN_PROGRESS;
-    if (canForce) {
-      inviteMarkedUsed = await markAccessCodeUsed(accessCode, testKind);
-      if (!inviteMarkedUsed) {
-        warnings.push("Код не обновлён (возможно, уже пройден или тип теста не совпадает)");
+      input.forceMarkUsed === true ||
+      (status === INVITE_STATUS_IN_PROGRESS && canMarkBecauseData);
+    if (canForce || canMarkBecauseData) {
+      if (!canMarkBecauseData && input.forceMarkUsed !== true) {
+        warnings.push("Код не помечен пройденным — нет сохранённых ответов для отчёта");
+      } else if (!canMarkBecauseData && input.forceMarkUsed === true) {
+        inviteMarkedUsed = await markAccessCodeUsed(accessCode, testKind);
+        warnings.push(
+          "Код помечен пройденным принудительно без ответов — в папке отчёта не будет"
+        );
+      } else {
+        inviteMarkedUsed = await markAccessCodeUsed(accessCode, testKind);
+        if (!inviteMarkedUsed) {
+          warnings.push("Код не обновлён (возможно, уже пройден или тип теста не совпадает)");
+        }
       }
     } else {
       warnings.push("Код не помечен пройденным — нет сохранённых ответов для отчёта");
@@ -123,6 +203,87 @@ export async function completeAccessInviteSessionAdmin(input: {
   };
 }
 
+async function _linkStandaloneSubmissionToFolder(input: {
+  accessCode: string;
+  candidateFolderKey: string | null;
+  kind: "specialist_screening" | "burnout" | "attestation" | "prof_sb_education";
+}): Promise<{ found: boolean }> {
+  const code = normalizeAccessCode(input.accessCode);
+  if (input.kind === "specialist_screening") {
+    const row = await prisma.specialistScreeningSubmission.findFirst({
+      where: { accessInviteCode: code },
+      select: { sessionId: true, candidateFolderKey: true, answers: true },
+      orderBy: { createdAt: "desc" },
+    });
+    if (row === null || !_jsonHasKeys(row.answers)) {
+      return { found: false };
+    }
+    if (row.candidateFolderKey === null && input.candidateFolderKey) {
+      await prisma.specialistScreeningSubmission.update({
+        where: { sessionId: row.sessionId },
+        data: { candidateFolderKey: input.candidateFolderKey },
+      });
+    }
+    return { found: true };
+  }
+
+  if (input.kind === "burnout") {
+    const row = await prisma.burnoutSubmission.findFirst({
+      where: { accessInviteCode: code },
+      select: { sessionId: true, candidateFolderKey: true, answers: true },
+      orderBy: { createdAt: "desc" },
+    });
+    if (row === null || !_jsonHasKeys(row.answers)) {
+      return { found: false };
+    }
+    if (row.candidateFolderKey === null && input.candidateFolderKey) {
+      await prisma.burnoutSubmission.update({
+        where: { sessionId: row.sessionId },
+        data: { candidateFolderKey: input.candidateFolderKey },
+      });
+    }
+    return { found: true };
+  }
+
+  if (input.kind === "attestation") {
+    const row = await prisma.attestationSubmission.findFirst({
+      where: { accessInviteCode: code },
+      select: { sessionId: true, candidateFolderKey: true, answers: true },
+      orderBy: { createdAt: "desc" },
+    });
+    if (row === null || !_jsonHasKeys(row.answers)) {
+      return { found: false };
+    }
+    if (row.candidateFolderKey === null && input.candidateFolderKey) {
+      await prisma.attestationSubmission.update({
+        where: { sessionId: row.sessionId },
+        data: { candidateFolderKey: input.candidateFolderKey },
+      });
+    }
+    return { found: true };
+  }
+
+  const row = await prisma.profSbEducationSubmission.findFirst({
+    where: { accessInviteCode: code },
+    select: { sessionId: true, candidateFolderKey: true, answers: true },
+    orderBy: { createdAt: "desc" },
+  });
+  if (row === null || !_jsonHasKeys(row.answers)) {
+    return { found: false };
+  }
+  if (row.candidateFolderKey === null && input.candidateFolderKey) {
+    await prisma.profSbEducationSubmission.update({
+      where: { sessionId: row.sessionId },
+      data: { candidateFolderKey: input.candidateFolderKey },
+    });
+  }
+  return { found: true };
+}
+
+function _jsonHasKeys(value: unknown): boolean {
+  return typeof value === "object" && value !== null && Object.keys(value).length > 0;
+}
+
 async function _loadInvite(input: {
   inviteId?: string;
   accessCode?: string;
@@ -134,6 +295,7 @@ async function _loadInvite(input: {
   usedAt: Date | null;
   startedAt: Date | null;
   expiresAt: Date;
+  candidateFolderKey: string | null;
 }> {
   const inviteId = input.inviteId?.trim() ?? "";
   const accessCodeRaw = input.accessCode?.trim() ?? "";
@@ -153,6 +315,7 @@ async function _loadInvite(input: {
         usedAt: true,
         startedAt: true,
         expiresAt: true,
+        candidateFolderKey: true,
       },
     });
     if (row === null) {
@@ -175,6 +338,7 @@ async function _loadInvite(input: {
       usedAt: true,
       startedAt: true,
       expiresAt: true,
+      candidateFolderKey: true,
     },
   });
   if (row === null) {
