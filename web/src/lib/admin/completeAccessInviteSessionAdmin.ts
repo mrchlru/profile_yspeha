@@ -96,6 +96,8 @@ export async function completeAccessInviteSessionAdmin(input: {
     const linked = await _linkStandaloneSubmissionToFolder({
       accessCode,
       candidateFolderKey: invite.candidateFolderKey,
+      candidateFirstName: invite.candidateFirstName,
+      candidateLastName: invite.candidateLastName,
       kind: "specialist_screening",
     });
     hasStoredAnswers = linked.found;
@@ -110,6 +112,8 @@ export async function completeAccessInviteSessionAdmin(input: {
     const linked = await _linkStandaloneSubmissionToFolder({
       accessCode,
       candidateFolderKey: invite.candidateFolderKey,
+      candidateFirstName: invite.candidateFirstName,
+      candidateLastName: invite.candidateLastName,
       kind: "burnout",
     });
     hasStoredAnswers = linked.found;
@@ -124,6 +128,8 @@ export async function completeAccessInviteSessionAdmin(input: {
     const linked = await _linkStandaloneSubmissionToFolder({
       accessCode,
       candidateFolderKey: invite.candidateFolderKey,
+      candidateFirstName: invite.candidateFirstName,
+      candidateLastName: invite.candidateLastName,
       kind: "attestation",
     });
     hasStoredAnswers = linked.found;
@@ -138,6 +144,8 @@ export async function completeAccessInviteSessionAdmin(input: {
     const linked = await _linkStandaloneSubmissionToFolder({
       accessCode,
       candidateFolderKey: invite.candidateFolderKey,
+      candidateFirstName: invite.candidateFirstName,
+      candidateLastName: invite.candidateLastName,
       kind: "prof_sb_education",
     });
     hasStoredAnswers = linked.found;
@@ -206,78 +214,153 @@ export async function completeAccessInviteSessionAdmin(input: {
 async function _linkStandaloneSubmissionToFolder(input: {
   accessCode: string;
   candidateFolderKey: string | null;
+  candidateFirstName: string | null;
+  candidateLastName: string | null;
   kind: "specialist_screening" | "burnout" | "attestation" | "prof_sb_education";
 }): Promise<{ found: boolean }> {
   const code = normalizeAccessCode(input.accessCode);
+  const bindData = {
+    accessInviteCode: code,
+    ...(input.candidateFolderKey ? { candidateFolderKey: input.candidateFolderKey } : {}),
+  };
+
   if (input.kind === "specialist_screening") {
-    const row = await prisma.specialistScreeningSubmission.findFirst({
-      where: { accessInviteCode: code },
-      select: { sessionId: true, candidateFolderKey: true, answers: true },
-      orderBy: { createdAt: "desc" },
-    });
+    const row =
+      (await prisma.specialistScreeningSubmission.findFirst({
+        where: { accessInviteCode: code },
+        select: { sessionId: true, candidateFolderKey: true, answers: true },
+        orderBy: { createdAt: "desc" },
+      })) ??
+      (await _findOrphanSubmissionByName({
+        kind: "specialist_screening",
+        firstName: input.candidateFirstName,
+        lastName: input.candidateLastName,
+      }));
     if (row === null || !_jsonHasKeys(row.answers)) {
       return { found: false };
     }
-    if (row.candidateFolderKey === null && input.candidateFolderKey) {
-      await prisma.specialistScreeningSubmission.update({
-        where: { sessionId: row.sessionId },
-        data: { candidateFolderKey: input.candidateFolderKey },
-      });
-    }
+    await prisma.specialistScreeningSubmission.update({
+      where: { sessionId: row.sessionId },
+      data: bindData,
+    });
     return { found: true };
   }
 
   if (input.kind === "burnout") {
-    const row = await prisma.burnoutSubmission.findFirst({
-      where: { accessInviteCode: code },
-      select: { sessionId: true, candidateFolderKey: true, answers: true },
-      orderBy: { createdAt: "desc" },
-    });
+    const row =
+      (await prisma.burnoutSubmission.findFirst({
+        where: { accessInviteCode: code },
+        select: { sessionId: true, candidateFolderKey: true, answers: true },
+        orderBy: { createdAt: "desc" },
+      })) ??
+      (await _findOrphanSubmissionByName({
+        kind: "burnout",
+        firstName: input.candidateFirstName,
+        lastName: input.candidateLastName,
+      }));
     if (row === null || !_jsonHasKeys(row.answers)) {
       return { found: false };
     }
-    if (row.candidateFolderKey === null && input.candidateFolderKey) {
-      await prisma.burnoutSubmission.update({
-        where: { sessionId: row.sessionId },
-        data: { candidateFolderKey: input.candidateFolderKey },
-      });
-    }
+    await prisma.burnoutSubmission.update({
+      where: { sessionId: row.sessionId },
+      data: bindData,
+    });
     return { found: true };
   }
 
   if (input.kind === "attestation") {
-    const row = await prisma.attestationSubmission.findFirst({
-      where: { accessInviteCode: code },
-      select: { sessionId: true, candidateFolderKey: true, answers: true },
-      orderBy: { createdAt: "desc" },
-    });
+    const row =
+      (await prisma.attestationSubmission.findFirst({
+        where: { accessInviteCode: code },
+        select: { sessionId: true, candidateFolderKey: true, answers: true },
+        orderBy: { createdAt: "desc" },
+      })) ??
+      (await _findOrphanSubmissionByName({
+        kind: "attestation",
+        firstName: input.candidateFirstName,
+        lastName: input.candidateLastName,
+      }));
     if (row === null || !_jsonHasKeys(row.answers)) {
       return { found: false };
     }
-    if (row.candidateFolderKey === null && input.candidateFolderKey) {
-      await prisma.attestationSubmission.update({
-        where: { sessionId: row.sessionId },
-        data: { candidateFolderKey: input.candidateFolderKey },
-      });
-    }
+    await prisma.attestationSubmission.update({
+      where: { sessionId: row.sessionId },
+      data: bindData,
+    });
     return { found: true };
   }
 
-  const row = await prisma.profSbEducationSubmission.findFirst({
-    where: { accessInviteCode: code },
-    select: { sessionId: true, candidateFolderKey: true, answers: true },
-    orderBy: { createdAt: "desc" },
-  });
+  const row =
+    (await prisma.profSbEducationSubmission.findFirst({
+      where: { accessInviteCode: code },
+      select: { sessionId: true, candidateFolderKey: true, answers: true },
+      orderBy: { createdAt: "desc" },
+    })) ??
+    (await _findOrphanSubmissionByName({
+      kind: "prof_sb_education",
+      firstName: input.candidateFirstName,
+      lastName: input.candidateLastName,
+    }));
   if (row === null || !_jsonHasKeys(row.answers)) {
     return { found: false };
   }
-  if (row.candidateFolderKey === null && input.candidateFolderKey) {
-    await prisma.profSbEducationSubmission.update({
-      where: { sessionId: row.sessionId },
-      data: { candidateFolderKey: input.candidateFolderKey },
+  await prisma.profSbEducationSubmission.update({
+    where: { sessionId: row.sessionId },
+    data: bindData,
+  });
+  return { found: true };
+}
+
+type OrphanSubmissionHit = {
+  sessionId: string;
+  candidateFolderKey: string | null;
+  answers: unknown;
+};
+
+/**
+ * Ищет ответы без привязки к коду (старый sync не писал accessInviteCode).
+ */
+async function _findOrphanSubmissionByName(input: {
+  kind: "specialist_screening" | "burnout" | "attestation" | "prof_sb_education";
+  firstName: string | null;
+  lastName: string | null;
+}): Promise<OrphanSubmissionHit | null> {
+  const firstName = input.firstName?.trim() ?? "";
+  const lastName = input.lastName?.trim() ?? "";
+  if (firstName.length === 0 || lastName.length === 0) {
+    return null;
+  }
+  const where = {
+    accessInviteCode: null,
+    firstName: { equals: firstName, mode: "insensitive" as const },
+    lastName: { equals: lastName, mode: "insensitive" as const },
+  };
+  if (input.kind === "specialist_screening") {
+    return prisma.specialistScreeningSubmission.findFirst({
+      where,
+      select: { sessionId: true, candidateFolderKey: true, answers: true },
+      orderBy: { createdAt: "desc" },
     });
   }
-  return { found: true };
+  if (input.kind === "burnout") {
+    return prisma.burnoutSubmission.findFirst({
+      where,
+      select: { sessionId: true, candidateFolderKey: true, answers: true },
+      orderBy: { createdAt: "desc" },
+    });
+  }
+  if (input.kind === "attestation") {
+    return prisma.attestationSubmission.findFirst({
+      where,
+      select: { sessionId: true, candidateFolderKey: true, answers: true },
+      orderBy: { createdAt: "desc" },
+    });
+  }
+  return prisma.profSbEducationSubmission.findFirst({
+    where,
+    select: { sessionId: true, candidateFolderKey: true, answers: true },
+    orderBy: { createdAt: "desc" },
+  });
 }
 
 function _jsonHasKeys(value: unknown): boolean {
@@ -296,9 +379,23 @@ async function _loadInvite(input: {
   startedAt: Date | null;
   expiresAt: Date;
   candidateFolderKey: string | null;
+  candidateFirstName: string | null;
+  candidateLastName: string | null;
 }> {
   const inviteId = input.inviteId?.trim() ?? "";
   const accessCodeRaw = input.accessCode?.trim() ?? "";
+  const inviteSelect = {
+    id: true,
+    code: true,
+    testKind: true,
+    revokedAt: true,
+    usedAt: true,
+    startedAt: true,
+    expiresAt: true,
+    candidateFolderKey: true,
+    candidateFirstName: true,
+    candidateLastName: true,
+  } as const;
 
   if (inviteId.length === 0 && accessCodeRaw.length === 0) {
     throw new Error("Укажите inviteId или accessCode");
@@ -307,16 +404,7 @@ async function _loadInvite(input: {
   if (inviteId.length > 0) {
     const row = await prisma.accessInvite.findUnique({
       where: { id: inviteId },
-      select: {
-        id: true,
-        code: true,
-        testKind: true,
-        revokedAt: true,
-        usedAt: true,
-        startedAt: true,
-        expiresAt: true,
-        candidateFolderKey: true,
-      },
+      select: inviteSelect,
     });
     if (row === null) {
       throw new Error("Приглашение не найдено");
@@ -330,16 +418,7 @@ async function _loadInvite(input: {
   const code = normalizeAccessCode(accessCodeRaw);
   const row = await prisma.accessInvite.findFirst({
     where: { code },
-    select: {
-      id: true,
-      code: true,
-      testKind: true,
-      revokedAt: true,
-      usedAt: true,
-      startedAt: true,
-      expiresAt: true,
-      candidateFolderKey: true,
-    },
+    select: inviteSelect,
   });
   if (row === null) {
     throw new Error("Приглашение не найдено");

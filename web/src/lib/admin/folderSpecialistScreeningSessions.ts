@@ -13,31 +13,38 @@ export type FolderSpecialistScreeningSessionRef = {
 
 /**
  * Возвращает прохождения скрининга депрессивных синдромов в папке.
- * Ищет и по candidateFolderKey, и по кодам приглашений этой папки (если папка не проставилась в submit).
+ * Ищет по candidateFolderKey, кодам приглашений и «сиротам» по ФИО
+ * (старый sync не писал accessInviteCode — при нахождении допривязываем).
  */
 export async function listFolderSpecialistScreeningSessions(
   folderKey: string
 ): Promise<FolderSpecialistScreeningSessionRef[]> {
+  const sessionSelect = {
+    sessionId: true,
+    createdAt: true,
+    lastName: true,
+    firstName: true,
+    specialistScreeningReport: true,
+  } as const;
+
   const byFolder = await prisma.specialistScreeningSubmission.findMany({
     where: { candidateFolderKey: folderKey },
     orderBy: { createdAt: "desc" },
-    select: {
-      sessionId: true,
-      createdAt: true,
-      lastName: true,
-      firstName: true,
-      specialistScreeningReport: true,
-    },
+    select: sessionSelect,
   });
 
-  const inviteCodes = await prisma.accessInvite.findMany({
+  const invites = await prisma.accessInvite.findMany({
     where: {
       candidateFolderKey: folderKey,
       testKind: "specialist_screening",
     },
-    select: { code: true },
+    select: {
+      code: true,
+      candidateFirstName: true,
+      candidateLastName: true,
+    },
   });
-  const codes = inviteCodes.map((row) => row.code).filter((code) => code.length > 0);
+  const codes = invites.map((row) => row.code).filter((code) => code.length > 0);
 
   const byInviteCode =
     codes.length > 0
@@ -47,19 +54,19 @@ export async function listFolderSpecialistScreeningSessions(
             OR: [{ candidateFolderKey: null }, { candidateFolderKey: folderKey }],
           },
           orderBy: { createdAt: "desc" },
-          select: {
-            sessionId: true,
-            createdAt: true,
-            lastName: true,
-            firstName: true,
-            specialistScreeningReport: true,
-          },
+          select: sessionSelect,
         })
       : [];
 
+  const orphanRows = await _recoverOrphanSpecialistSessions({
+    folderKey,
+    invites,
+    alreadyFound: new Set([...byFolder, ...byInviteCode].map((row) => row.sessionId)),
+  });
+
   const seen = new Set<string>();
   const merged = [];
-  for (const row of [...byFolder, ...byInviteCode]) {
+  for (const row of [...byFolder, ...byInviteCode, ...orphanRows]) {
     if (seen.has(row.sessionId)) {
       continue;
     }
@@ -67,6 +74,74 @@ export async function listFolderSpecialistScreeningSessions(
     merged.push(_mapSession(row));
   }
   return merged.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+}
+
+async function _recoverOrphanSpecialistSessions(input: {
+  folderKey: string;
+  invites: ReadonlyArray<{
+    code: string;
+    candidateFirstName: string | null;
+    candidateLastName: string | null;
+  }>;
+  alreadyFound: ReadonlySet<string>;
+}): Promise<
+  Array<{
+    sessionId: string;
+    createdAt: Date;
+    lastName: string;
+    firstName: string;
+    specialistScreeningReport: unknown;
+  }>
+> {
+  const recovered = [];
+  for (const invite of input.invites) {
+    const firstName = invite.candidateFirstName?.trim() ?? "";
+    const lastName = invite.candidateLastName?.trim() ?? "";
+    if (firstName.length === 0 || lastName.length === 0) {
+      continue;
+    }
+    const orphan = await prisma.specialistScreeningSubmission.findFirst({
+      where: {
+        accessInviteCode: null,
+        firstName: { equals: firstName, mode: "insensitive" },
+        lastName: { equals: lastName, mode: "insensitive" },
+      },
+      orderBy: { createdAt: "desc" },
+      select: {
+        sessionId: true,
+        createdAt: true,
+        lastName: true,
+        firstName: true,
+        specialistScreeningReport: true,
+        answers: true,
+      },
+    });
+    if (orphan === null || input.alreadyFound.has(orphan.sessionId)) {
+      continue;
+    }
+    if (
+      orphan.answers === null ||
+      typeof orphan.answers !== "object" ||
+      Object.keys(orphan.answers as object).length === 0
+    ) {
+      continue;
+    }
+    await prisma.specialistScreeningSubmission.update({
+      where: { sessionId: orphan.sessionId },
+      data: {
+        accessInviteCode: invite.code,
+        candidateFolderKey: input.folderKey,
+      },
+    });
+    recovered.push({
+      sessionId: orphan.sessionId,
+      createdAt: orphan.createdAt,
+      lastName: orphan.lastName,
+      firstName: orphan.firstName,
+      specialistScreeningReport: orphan.specialistScreeningReport,
+    });
+  }
+  return recovered;
 }
 
 function _mapSession(row: {

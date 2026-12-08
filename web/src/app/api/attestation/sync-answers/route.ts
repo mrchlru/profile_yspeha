@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@/generated/prisma/client";
 
 import { buildAuditAssesseeKey } from "@/lib/audit/auditAssesseeKey";
+import { normalizeAccessCode } from "@/lib/access/accessCode";
 import { checkAccessInvite } from "@/lib/access/findActiveInvite";
 import { isAttestationTestKind } from "@/lib/access/testKinds";
 import { screeningServerLog, zodIssuesForLog } from "@/lib/logging/screeningServerLog";
@@ -65,6 +66,12 @@ export async function POST(
       : payload.answers;
 
   const consentAt = payload.consentRecordedAt ? new Date(payload.consentRecordedAt) : undefined;
+  const accessInviteCode = normalizeAccessCode(payload.accessCode);
+  const inviteMeta = await prisma.accessInvite.findFirst({
+    where: { code: accessInviteCode },
+    select: { candidateFolderKey: true },
+  });
+  const candidateFolderKey = inviteMeta?.candidateFolderKey ?? null;
 
   try {
     await prisma.attestationSubmission.upsert({
@@ -79,6 +86,8 @@ export async function POST(
         personalDataConsent: payload.personalDataConsent ?? false,
         consentRecordedAt: consentAt ?? new Date(),
         answers: mergedAnswers as Prisma.InputJsonValue,
+        accessInviteCode,
+        candidateFolderKey,
       },
       update: {
         assesseeKey: assessee.key,
@@ -91,6 +100,8 @@ export async function POST(
           : {}),
         ...(consentAt !== undefined ? { consentRecordedAt: consentAt } : {}),
         answers: mergedAnswers as Prisma.InputJsonValue,
+        accessInviteCode,
+        ...(candidateFolderKey !== null ? { candidateFolderKey } : {}),
       },
     });
     screeningServerLog("attestation_sync", "answers_saved", { sessionRef });

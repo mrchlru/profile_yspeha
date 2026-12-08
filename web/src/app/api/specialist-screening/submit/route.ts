@@ -21,6 +21,7 @@ import { finalizeProctorSessionIfNeeded } from "@/lib/proctor/buildProctorViolat
 import { screeningServerLog, zodIssuesForLog } from "@/lib/logging/screeningServerLog";
 import { shortSessionRef } from "@/lib/logging/screeningSessionRef";
 import { prisma } from "@/lib/prisma";
+import { generateSessionId } from "@/lib/sessionId";
 import { specialistScreeningSubmitBodySchema } from "@/lib/validation/specialistScreeningSubmitSchema";
 
 export const dynamic = "force-dynamic";
@@ -60,7 +61,9 @@ export async function POST(
   }
 
   const payload = parsed.data;
-  const sessionRef = shortSessionRef(payload.sessionId);
+  const accessInviteCode = normalizeAccessCode(payload.accessCode);
+  let sessionId = payload.sessionId;
+  let sessionRef = shortSessionRef(sessionId);
 
   const assessee = buildAuditAssesseeKey({
     firstName: payload.firstName,
@@ -87,10 +90,35 @@ export async function POST(
   }
 
   const inviteMeta = await prisma.accessInvite.findFirst({
-    where: { code: normalizeAccessCode(payload.accessCode) },
+    where: { code: accessInviteCode },
     select: { candidateFolderKey: true },
   });
   const candidateFolderKey = inviteMeta?.candidateFolderKey ?? null;
+
+  const existing = await prisma.specialistScreeningSubmission.findUnique({
+    where: { sessionId: payload.sessionId },
+    select: {
+      answers: true,
+      accessInviteCode: true,
+      specialistScreeningReport: true,
+    },
+  });
+  if (existing?.specialistScreeningReport != null) {
+    if (
+      existing.accessInviteCode === accessInviteCode &&
+      _answersJsonEqual(existing.answers, payload.answers)
+    ) {
+      screeningServerLog("specialist_screening_submit", "idempotent_skip", { sessionRef });
+      return NextResponse.json({ ok: true }, { status: 200 });
+    }
+    // Готовый отчёт не затираем: recovery/повтор — отдельная запись.
+    sessionId = generateSessionId();
+    sessionRef = shortSessionRef(sessionId);
+    screeningServerLog("specialist_screening_submit", "forked_new_session", {
+      fromSessionRef: shortSessionRef(payload.sessionId),
+      sessionRef,
+    });
+  }
 
   const answers = payload.answers as SpecialistScreeningAnswers;
   const scores = computeSpecialistScreeningScores(answers);
@@ -108,9 +136,9 @@ export async function POST(
   const dbStarted = Date.now();
   try {
     await prisma.specialistScreeningSubmission.upsert({
-      where: { sessionId: payload.sessionId },
+      where: { sessionId },
       create: {
-        sessionId: payload.sessionId,
+        sessionId,
         assesseeKey: assessee.key,
         assesseeKeyVer: assessee.version,
         firstName: assessee.firstNameDisplay,
@@ -120,7 +148,7 @@ export async function POST(
         answers: payload.answers as Prisma.InputJsonValue,
         specialistScreeningReport:
           specialistScreeningReport as unknown as Prisma.InputJsonValue,
-        accessInviteCode: normalizeAccessCode(payload.accessCode),
+        accessInviteCode,
         candidateFolderKey,
       },
       update: {
@@ -133,7 +161,7 @@ export async function POST(
         answers: payload.answers as Prisma.InputJsonValue,
         specialistScreeningReport:
           specialistScreeningReport as unknown as Prisma.InputJsonValue,
-        accessInviteCode: normalizeAccessCode(payload.accessCode),
+        accessInviteCode,
         candidateFolderKey,
       },
     });
@@ -173,7 +201,7 @@ export async function POST(
   if (scores.phq9Item9Positive) {
     try {
       const urgentSent = await sendSpecialistScreeningUrgentAlertEmail({
-        sessionId: payload.sessionId,
+        sessionId,
         sessionRef,
         fullName,
         phq9Item9Score: scores.phq9Item9Score,
@@ -193,7 +221,7 @@ export async function POST(
   }
 
   try {
-    await finalizeProctorSessionIfNeeded(payload.sessionId, TEST_KIND_SPECIALIST_SCREENING);
+    await finalizeProctorSessionIfNeeded(sessionId, TEST_KIND_SPECIALIST_SCREENING);
   } catch (err) {
     screeningServerLog("specialist_screening_submit", "proctor_finalize_failed", {
       sessionRef,
@@ -203,7 +231,7 @@ export async function POST(
 
   if (interpretation !== null) {
     void runSpecialistScreeningSubmitAiPipeline({
-      sessionId: payload.sessionId,
+      sessionId,
       sessionRef,
       fullName,
       interpretation,
@@ -221,6 +249,30 @@ export async function POST(
   });
 
   return NextResponse.json({ ok: true }, { status: 200 });
+}
+
+/**
+ * Сравнивает JSON ответов без учёта порядка ключей.
+ */
+function _answersJsonEqual(left: unknown, right: unknown): boolean {
+  return JSON.stringify(_sortJson(left)) === JSON.stringify(_sortJson(right));
+}
+
+function _sortJson(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(_sortJson);
+  }
+  if (value !== null && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>).sort(([a], [b]) =>
+      a.localeCompare(b)
+    );
+    const out: Record<string, unknown> = {};
+    for (const [key, nested] of entries) {
+      out[key] = _sortJson(nested);
+    }
+    return out;
+  }
+  return value;
 }
 
 export function GET(): NextResponse<{ error: string }> {

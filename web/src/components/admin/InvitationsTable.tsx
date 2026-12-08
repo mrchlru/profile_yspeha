@@ -157,7 +157,7 @@ export function InvitationsTable({
     const name = row.candidateDisplayName ?? row.code;
     if (
       !window.confirm(
-        `Завершить прохождение для «${name}» (${row.code})?\n\nБудут собраны отчёты из сохранённых ответов, код станет «Пройден». Это может занять несколько минут.`
+        `Завершить прохождение для «${name}» (${row.code})?\n\nБудут собраны отчёты только из уже сохранённых ответов. Если ответов нет — код останется непройденным (чтобы не было «Пройден» без отчёта в папке).`
       )
     ) {
       return;
@@ -170,7 +170,7 @@ export function InvitationsTable({
       const res = await fetch("/api/admin/invitations/complete-session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ confirm: true, inviteId: row.id, forceMarkUsed: true }),
+        body: JSON.stringify({ confirm: true, inviteId: row.id }),
       });
       const body = (await res.json()) as {
         inviteMarkedUsed?: boolean;
