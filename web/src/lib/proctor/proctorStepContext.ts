@@ -69,7 +69,7 @@ export function readProctorStepContext(): ProctorStepContext | null {
 
   if (path.startsWith("/specialist-screening/test")) {
     return {
-      stepLabel: `${testPrefix ?? "Скрининг депрессивных симптомов"} · PHQ-9 / GAD-7 / ASRS`,
+      stepLabel: `${testPrefix ?? "Скрининг депрессивных синдромов"} · PHQ-9 / GAD-7 / ASRS`,
       routePath: path,
     };
   }

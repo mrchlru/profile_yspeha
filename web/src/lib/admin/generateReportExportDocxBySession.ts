@@ -185,7 +185,7 @@ export async function generateSpecialistScreeningReportDocxBySession(
     return null;
   }
 
-  const title = `Скрининг депрессивных симптомов — ${view.personName}`;
+  const title = `Скрининг депрессивных синдромов — ${view.personName}`;
   const paragraphs: Paragraph[] = [
     reportDocxParagraph(`Пройден: ${formatMoscowDateTime(view.createdAt)}`),
     reportDocxHeading(view.interpretation.verdictTitle, HeadingLevel.HEADING_2),

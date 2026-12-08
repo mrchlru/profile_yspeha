@@ -76,7 +76,7 @@ export async function loadEmployeeFolderDataItems(
       ...specialistRows.map((row) => ({
         kind: "specialistScreening" as const,
         id: row.id,
-        label: `Скрининг депрессивных симптомов — ${row.lastName} ${row.firstName}`,
+        label: `Скрининг депрессивных синдромов — ${row.lastName} ${row.firstName}`,
         createdAt: row.createdAt.toISOString(),
       })),
       ...attestationRows.map((row) => ({

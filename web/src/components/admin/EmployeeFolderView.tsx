@@ -43,6 +43,15 @@ import { formatPersonMetaLine, formatPersonName } from "@/lib/admin/formatPerson
 import { ExportFolderAnswersJsonButton } from "@/components/admin/ExportFolderAnswersJsonButton";
 import { EmployeeAssessmentAiReportPanel } from "@/components/admin/EmployeeAssessmentAiReportPanel";
 import { useAdminSession } from "@/hooks/useAdminSession";
+import {
+  ADMIN_EMPLOYEE_ASSESSMENT_LABEL,
+  TEST_KIND_LABELS,
+  TEST_KIND_ATTESTATION,
+  TEST_KIND_BURNOUT,
+  TEST_KIND_PROF_SB_EDUCATION,
+  TEST_KIND_SCREENING,
+  TEST_KIND_SPECIALIST_SCREENING,
+} from "@/lib/access/testKinds";
 
 /**
  * Карточка папки сотрудника с документами и дашбордом внизу страницы.
@@ -324,26 +333,66 @@ export function EmployeeFolderView(): React.ReactElement {
           </div>
         ) : null}
         <div className="grid gap-4 sm:grid-cols-2">
-          {reportDocuments.length === 0 ? (
+          {reportDocuments.length === 0 &&
+          folder.specialistScreeningSessions.length === 0 &&
+          folder.burnoutSessions.length === 0 &&
+          folder.attestationSessions.length === 0 &&
+          folder.profSbEducationSessions.length === 0 ? (
             <div className={`px-5 py-5 ${adminPanelCardClass}`}>
               <p className={adminPanelMutedTextClass}>
                 Сформированных отчётов в папке пока нет. После прохождения тестирования здесь
                 появятся карточки доступных отчётов.
               </p>
             </div>
-          ) : (
-            reportDocuments.map((doc) => (
-              <DocumentCard
-                key={doc.id}
-                doc={doc}
-                folderKey={folderKey}
-                reportSessions={folder.reportSessions}
-                attestationSessions={folder.attestationSessions}
-                selectedSession={selectedSession}
-                onRegenerated={loadFolder}
-              />
-            ))
-          )}
+          ) : null}
+          {reportDocuments.map((doc) => (
+            <DocumentCard
+              key={doc.id}
+              doc={doc}
+              folderKey={folderKey}
+              reportSessions={folder.reportSessions}
+              attestationSessions={folder.attestationSessions}
+              selectedSession={selectedSession}
+              onRegenerated={loadFolder}
+            />
+          ))}
+          {folder.specialistScreeningSessions.map((session) => (
+            <CompletedTestCard
+              key={`spec-doc-${session.sessionId}`}
+              title={TEST_KIND_LABELS[TEST_KIND_SPECIALIST_SCREENING]}
+              description="PHQ-9, GAD-7, ASRS · конфиденциально"
+              subtitle={session.label}
+              href={`/admin/results/${encodeURIComponent(folderKey)}/specialist-screening/${encodeURIComponent(session.sessionId)}`}
+              confidential
+            />
+          ))}
+          {folder.burnoutSessions.map((session) => (
+            <CompletedTestCard
+              key={`burnout-doc-${session.sessionId}`}
+              title={TEST_KIND_LABELS[TEST_KIND_BURNOUT]}
+              description="Опросник Маслач"
+              subtitle={session.label}
+              href={`/admin/results/${encodeURIComponent(folderKey)}/burnout/${encodeURIComponent(session.sessionId)}`}
+            />
+          ))}
+          {folder.attestationSessions.map((session) => (
+            <CompletedTestCard
+              key={`att-doc-${session.sessionId}`}
+              title={TEST_KIND_LABELS[TEST_KIND_ATTESTATION]}
+              description="Отчёт по прохождению аттестации"
+              subtitle={session.label}
+              href={`/admin/results/${encodeURIComponent(folderKey)}/attestation/${encodeURIComponent(session.sessionId)}`}
+            />
+          ))}
+          {folder.profSbEducationSessions.map((session) => (
+            <CompletedTestCard
+              key={`prof-doc-${session.sessionId}`}
+              title={TEST_KIND_LABELS[TEST_KIND_PROF_SB_EDUCATION]}
+              description="Комплексная анкета"
+              subtitle={session.label}
+              href={`/admin/results/${encodeURIComponent(folderKey)}/prof-sb-education/${encodeURIComponent(session.sessionId)}`}
+            />
+          ))}
         </div>
       </section>
 
@@ -355,9 +404,13 @@ export function EmployeeFolderView(): React.ReactElement {
               {folder.reportSessions.map((session) => (
                 <SessionRow
                   key={`report-${session.sessionId}-${session.source}`}
-                  title={session.source === "audit" ? "Оценка деятельности" : "Скрининг"}
+                  title={
+                    session.source === "audit"
+                      ? ADMIN_EMPLOYEE_ASSESSMENT_LABEL
+                      : TEST_KIND_LABELS[TEST_KIND_SCREENING]
+                  }
                   subtitle={session.label}
-                  href={`/admin/results/${encodeURIComponent(folderKey)}/report/${session.source === "audit" ? "full_report" : "short_report"}?sessionId=${encodeURIComponent(session.sessionId)}`}
+                  href={`/admin/results/${encodeURIComponent(folderKey)}/report/${session.source === "audit" ? "full_report" : "short_report"}?sessionId=${encodeURIComponent(session.sessionId)}&sessionSource=${encodeURIComponent(session.source)}`}
                   actionLabel="Открыть"
                   done
                 />
@@ -365,7 +418,7 @@ export function EmployeeFolderView(): React.ReactElement {
               {folder.burnoutSessions.map((session) => (
                 <SessionRow
                   key={`burnout-${session.sessionId}`}
-                  title="Выгорание (Маслач)"
+                  title={TEST_KIND_LABELS[TEST_KIND_BURNOUT]}
                   subtitle={session.label}
                   href={`/admin/results/${encodeURIComponent(folderKey)}/burnout/${encodeURIComponent(session.sessionId)}`}
                   actionLabel="Интерпретация"
@@ -374,7 +427,7 @@ export function EmployeeFolderView(): React.ReactElement {
               {folder.attestationSessions.map((session) => (
                 <SessionRow
                   key={`att-${session.sessionId}`}
-                  title="Аттестация"
+                  title={TEST_KIND_LABELS[TEST_KIND_ATTESTATION]}
                   subtitle={session.label}
                   href={`/admin/results/${encodeURIComponent(folderKey)}/attestation/${encodeURIComponent(session.sessionId)}`}
                   actionLabel="Отчёт"
@@ -384,7 +437,7 @@ export function EmployeeFolderView(): React.ReactElement {
               {folder.specialistScreeningSessions.map((session) => (
                 <SessionRow
                   key={`spec-${session.sessionId}`}
-                  title="Спец. скрининг"
+                  title={TEST_KIND_LABELS[TEST_KIND_SPECIALIST_SCREENING]}
                   subtitle={session.label}
                   href={`/admin/results/${encodeURIComponent(folderKey)}/specialist-screening/${encodeURIComponent(session.sessionId)}`}
                   actionLabel="Отчёт"
@@ -394,7 +447,7 @@ export function EmployeeFolderView(): React.ReactElement {
               {folder.profSbEducationSessions.map((session) => (
                 <SessionRow
                   key={`prof-${session.sessionId}`}
-                  title="ПРОФ СБ + образование"
+                  title={TEST_KIND_LABELS[TEST_KIND_PROF_SB_EDUCATION]}
                   subtitle={session.label}
                   href={`/admin/results/${encodeURIComponent(folderKey)}/prof-sb-education/${encodeURIComponent(session.sessionId)}`}
                   actionLabel="Результат"
@@ -774,6 +827,43 @@ function SessionRow({
         </span>
       </Link>
     </li>
+  );
+}
+
+function CompletedTestCard({
+  title,
+  description,
+  subtitle,
+  href,
+  confidential = false,
+}: {
+  title: string;
+  description: string;
+  subtitle: string;
+  href: string;
+  confidential?: boolean;
+}): React.ReactElement {
+  return (
+    <div className={`flex min-h-[132px] flex-col px-5 py-5 ${adminPanelCardClass}`}>
+      <div className="flex items-start justify-between gap-3">
+        <h3 className="text-[17px] font-semibold text-[var(--admin-text)]">
+          {title}
+          {confidential ? (
+            <span className="ml-2 text-[13px] font-normal text-[var(--admin-text-3)]" title="Конфиденциально">
+              🔒
+            </span>
+          ) : null}
+        </h3>
+        <span className={adminBadgeReadyClass}>Готов</span>
+      </div>
+      <p className={`mt-2 flex-1 ${adminPanelMutedTextClass}`}>{description}</p>
+      <p className="mt-1 text-[13px] text-[var(--admin-text-3)]">{subtitle}</p>
+      <div className="mt-4">
+        <Link href={href} className={adminCompactPrimaryLinkClass}>
+          Открыть
+        </Link>
+      </div>
+    </div>
   );
 }
 
