@@ -13,7 +13,12 @@ import {
 } from "@/lib/audit/auditBatteries";
 import { BATTERY_PROF_SB_STEP_MARKER } from "@/lib/audit/batteryStepMarkers";
 import { isBatteryWithProfSbId } from "@/lib/audit/isBatteryWithProfSb";
+import {
+  auditStepHasAnyAnswer,
+  describeAuditSubmitBlockers,
+} from "@/lib/audit/describeAuditSubmitBlockers";
 import { setScreeningMaxStepCookie } from "@/lib/screeningProgressCookie";
+import { normalizeAccessCode } from "@/lib/access/accessCode";
 import type { TestKind } from "@/lib/access/testKinds";
 import { generateSessionId } from "@/lib/sessionId";
 import {
@@ -27,7 +32,7 @@ import type {
   AuditStepAnswers,
 } from "@/lib/audit/auditAnswers";
 import { clientSessionRef, screeningClientLog } from "@/lib/logging/screeningClientLog";
-import type { Step4Data } from "@/lib/step4/step4Types";
+import { createEmptyStep4Data, type Step4Data } from "@/lib/step4/step4Types";
 import { isStep4Complete } from "@/lib/validation/stepCompletion";
 import { useFormStore } from "@/store/useFormStore";
 import type { OdIdentityQuestionnaire } from "@/lib/identity/odIdentityTypes";
@@ -109,6 +114,16 @@ export type AuditFormStore = {
   beginAuditSession: (testKind?: TestKind | null) => void;
   /** Сохраняет порядок прохождения батареи из ответа `/api/access/validate`. */
   setBatteryStepSequence: (sequence: number[] | null, testKind?: TestKind | null) => void;
+  /**
+   * Привязывает код доступа к локальной сессии аудита.
+   * При смене кода или после уже отправленной сдачи полностью сбрасывает
+   * progress/таймеры/ответы, чтобы новый тест не «склеился» с прошлым.
+   */
+  adoptValidatedAuditInvite: (input: {
+    accessCode: string;
+    sequence: number[] | null;
+    testKind?: TestKind | null;
+  }) => void;
   setPersonalDataConsent: (consent: boolean) => void;
   /** Сохраняет код доступа для последующей отправки ответов. */
   setAccessCodeSnapshot: (code: string) => void;
@@ -216,16 +231,81 @@ export const useAuditFormStore = create<AuditFormStore>()(
         }
       },
 
+      adoptValidatedAuditInvite: ({ accessCode, sequence, testKind }) => {
+        const code = normalizeAccessCode(accessCode);
+        const state = get();
+        const snapshotCode = normalizeAccessCode(state.accessCodeSnapshot ?? "");
+        const formCode = normalizeAccessCode(
+          useFormStore.getState().validatedAccessCode ?? ""
+        );
+        const boundCode = snapshotCode || formCode;
+        const codeChanged = boundCode.length > 0 && boundCode !== code;
+        const wasSubmitted = state.submissionStatus === "submitted";
+        const hasOrphanProgress =
+          boundCode.length === 0 &&
+          (state.sessionId !== null ||
+            state.batterySequenceUnlockedThrough > 0 ||
+            state.maxUnlockedStep > 0 ||
+            Object.keys(state.answers).length > 0 ||
+            Object.keys(state.timerStartedAt).length > 0);
+        const battery = getAuditBatteryForTestKind(testKind);
+
+        if (codeChanged || wasSubmitted || hasOrphanProgress) {
+          set({
+            sessionId: null,
+            maxUnlockedStep: 0,
+            currentStep: 0,
+            batteryId: battery?.id ?? null,
+            batterySequenceUnlockedThrough: 0,
+            batteryStepSequence: sequence,
+            personalDataConsent: false,
+            consentRecordedAt: null,
+            firstName: "",
+            lastName: "",
+            answers: {},
+            timerStartedAt: {},
+            accessCodeSnapshot: code.length > 0 ? code : null,
+            submissionStatus: "idle",
+            submitError: null,
+            devTextReport: null,
+            devEmailSent: null,
+            odIdentityQuestionnaire: null,
+            odIdentityCheckShownStepIndexes: [],
+          });
+          useFormStore.getState().setStep4Data(createEmptyStep4Data());
+          if (isBatteryWithProfSbId(battery?.id)) {
+            setScreeningMaxStepCookie(4);
+          }
+          screeningClientLog("audit_session_reset_on_code_change", {
+            prevCodeRef: boundCode ? `${boundCode.slice(0, 4)}…` : "none",
+            wasSubmitted,
+            hasOrphanProgress,
+          });
+          return;
+        }
+
+        set({
+          batteryStepSequence: sequence,
+          batteryId: battery?.id ?? null,
+          accessCodeSnapshot: code.length > 0 ? code : state.accessCodeSnapshot,
+        });
+        if (isBatteryWithProfSbId(battery?.id)) {
+          setScreeningMaxStepCookie(4);
+        }
+      },
+
       setPersonalDataConsent: (consent) =>
         set({
           personalDataConsent: consent,
           consentRecordedAt: consent ? new Date().toISOString() : null,
         }),
 
-      setAccessCodeSnapshot: (code) =>
+      setAccessCodeSnapshot: (code) => {
+        const normalized = normalizeAccessCode(code);
         set({
-          accessCodeSnapshot: code.trim().length > 0 ? code.trim() : null,
-        }),
+          accessCodeSnapshot: normalized.length > 0 ? normalized : null,
+        });
+      },
 
       submitAudit: async (accessCodeFallback) => {
         const state = get();
@@ -291,9 +371,19 @@ export const useAuditFormStore = create<AuditFormStore>()(
         }
 
         if (!_isReadyForAuditSubmit(state)) {
+          const blockers = describeAuditSubmitBlockers({
+            batteryId: state.batteryId,
+            batteryStepSequence: state.batteryStepSequence,
+            batterySequenceUnlockedThrough: state.batterySequenceUnlockedThrough,
+            answers: state.answers,
+            step4Data: useFormStore.getState().step4Data,
+          });
           set({
             submissionStatus: "error",
-            submitError: "Ответы теста не найдены или сохранены не полностью.",
+            submitError:
+              blockers.length > 0
+                ? `Ответы сохранены не полностью: ${blockers.join("; ")}.`
+                : "Ответы теста не найдены или сохранены не полностью.",
           });
           return;
         }
@@ -617,13 +707,12 @@ export const useAuditFormStore = create<AuditFormStore>()(
           return;
         }
         const state = get();
-        if (state.timerStartedAt[safeTo] !== undefined) {
-          return;
-        }
         const fromStartedAt = state.timerStartedAt[safeFrom];
         if (fromStartedAt === undefined) {
           return;
         }
+        // Всегда перезаписываем парный шаг: иначе после back на предыдущий
+        // остаётся протухший timestamp и join-шаг мгновенно истекает.
         set({
           timerStartedAt: { ...state.timerStartedAt, [safeTo]: fromStartedAt },
         });
@@ -637,6 +726,8 @@ export const useAuditFormStore = create<AuditFormStore>()(
           batteryId: null,
           batterySequenceUnlockedThrough: 0,
           batteryStepSequence: null,
+          personalDataConsent: false,
+          consentRecordedAt: null,
           firstName: "",
           lastName: "",
           answers: {},
@@ -800,19 +891,7 @@ function _hasAnyAuditAnswers(answers: AuditAnswersMap): boolean {
 }
 
 function _stepHasAnyAnswer(step: AuditStepAnswers | undefined): boolean {
-  if (step === undefined) {
-    return false;
-  }
-  for (const value of Object.values(step)) {
-    if (value === null || value === undefined || value === "") {
-      continue;
-    }
-    if (Array.isArray(value) && value.length === 0) {
-      continue;
-    }
-    return true;
-  }
-  return false;
+  return auditStepHasAnyAnswer(step);
 }
 
 /**

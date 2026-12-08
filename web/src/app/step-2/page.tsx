@@ -28,6 +28,7 @@ import { StepSaveErrorNotice } from "@/components/StepSaveErrorNotice";
 import { syncScreeningStepNow } from "@/lib/screening/syncScreeningStepClient";
 import { formatStepSaveError } from "@/lib/sync/formatStepSaveError";
 import { isGerchikovStep2Complete } from "@/lib/gerchikov/validation";
+import { scrollToFirstUnansweredAuditQuestion } from "@/lib/audit/scrollToFirstUnansweredAuditQuestion";
 import { isStep1Complete } from "@/lib/validation/stepCompletion";
 import { getContinueButtonLabel } from "@/lib/testMotivation";
 import { useFormStore } from "@/store/useFormStore";
@@ -149,8 +150,11 @@ export default function Step2Page(): React.ReactElement {
 
         <div className="mt-7 flex flex-wrap items-center justify-end gap-3">
           <Button
-            disabled={!complete}
             onClick={() => {
+              if (!complete) {
+                scrollToFirstUnansweredAuditQuestion(document);
+                return;
+              }
               void (async () => {
                 setStepSaveInFlight(true);
                 setStepSaveError(null);
@@ -165,11 +169,16 @@ export default function Step2Page(): React.ReactElement {
                 }
               })();
             }}
-            className={stepNavPrimaryButtonClass}
+            className={`${stepNavPrimaryButtonClass}${complete ? "" : " opacity-80"}`}
           >
             {continueLabel}
           </Button>
         </div>
+        {!complete ? (
+          <p className={`mt-3 text-right text-[13px] ${stepSecondaryTextClass}`}>
+            Остались незаполненные пункты — нажмите кнопку, чтобы перейти к первому из них.
+          </p>
+        ) : null}
       </div>
     </StepLayout>
   );

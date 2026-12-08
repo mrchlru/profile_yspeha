@@ -58,7 +58,7 @@ export default function AuditIntroPage(): React.ReactElement {
   const proctorRequired = useProctorIntroRequired();
   const proctorReady = useProctorIntroReady();
   const inviteSettingsPending = useAccessInviteSettingsPending();
-  const setBatteryStepSequence = useAuditFormStore((s) => s.setBatteryStepSequence);
+  const adoptValidatedAuditInvite = useAuditFormStore((s) => s.adoptValidatedAuditInvite);
   const maxUnlockedStep = useAuditFormStore((s) => s.maxUnlockedStep);
   const batterySequenceUnlockedThrough = useAuditFormStore(
     (s) => s.batterySequenceUnlockedThrough
@@ -129,7 +129,11 @@ export default function AuditIntroPage(): React.ReactElement {
           activeTestKind &&
           auditState.batteryStepSequence === null
         ) {
-          setBatteryStepSequence(body.auditBatteryStepOrder, activeTestKind);
+          adoptValidatedAuditInvite({
+            accessCode: validatedAccessCode ?? "",
+            sequence: body.auditBatteryStepOrder,
+            testKind: activeTestKind,
+          });
         }
         if (body.candidateFirstName && body.candidateLastName) {
           setAuditAssesseeName(body.candidateFirstName, body.candidateLastName);
@@ -147,7 +151,15 @@ export default function AuditIntroPage(): React.ReactElement {
     return () => {
       cancelled = true;
     };
-  }, [accessReady, validatedAccessCode, clearValidatedAccess, leaveAuditSession, router, activeTestKind, setBatteryStepSequence]);
+  }, [
+    accessReady,
+    validatedAccessCode,
+    clearValidatedAccess,
+    leaveAuditSession,
+    router,
+    activeTestKind,
+    adoptValidatedAuditInvite,
+  ]);
 
   if (!accessReady) {
     return (
@@ -246,6 +258,7 @@ export default function AuditIntroPage(): React.ReactElement {
   }
 
   function handleExit(): void {
+    leaveAuditSession();
     clearValidatedAccess();
     router.replace("/");
   }

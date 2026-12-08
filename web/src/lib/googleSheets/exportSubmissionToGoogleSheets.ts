@@ -115,6 +115,8 @@ export function scheduleAuditGoogleSheetsExport(input: ExportAuditToGoogleSheets
     screeningServerLog("google_sheets_export", "audit_failed", {
       testKind: input.testKind,
       errorName: error instanceof Error ? error.name : "unknown",
+      errorMessage:
+        error instanceof Error ? error.message.slice(0, 240) : String(error).slice(0, 240),
     });
   });
 }

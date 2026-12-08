@@ -55,7 +55,8 @@ function AccessPageContent(): React.ReactElement {
   const validatedAccessCode = useFormStore((s) => s.validatedAccessCode);
   const activeTestKind = useFormStore((s) => s.activeTestKind);
   const setValidatedAccess = useFormStore((s) => s.setValidatedAccess);
-  const setBatteryStepSequence = useAuditFormStore((s) => s.setBatteryStepSequence);
+  const adoptValidatedAuditInvite = useAuditFormStore((s) => s.adoptValidatedAuditInvite);
+  const leaveAuditSession = useAuditFormStore((s) => s.leaveAuditSession);
 
   const codeFromQuery = normalizeAccessCode(searchParams.get("code") ?? "");
   const [rawCode, setRawCode] = useState(codeFromQuery);
@@ -131,9 +132,13 @@ function AccessPageContent(): React.ReactElement {
       }
       const kind = body.testKind;
       if (isAuditAccessTestKind(kind)) {
-        setBatteryStepSequence(body.auditBatteryStepOrder ?? null, kind);
+        adoptValidatedAuditInvite({
+          accessCode: code,
+          sequence: body.auditBatteryStepOrder ?? null,
+          testKind: kind,
+        });
       } else {
-        setBatteryStepSequence(null, kind);
+        leaveAuditSession();
       }
       setValidatedAccess(code, kind, {
         devMode: body.devMode === true,

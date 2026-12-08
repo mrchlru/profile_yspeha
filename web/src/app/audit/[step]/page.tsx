@@ -90,10 +90,21 @@ export default function AuditStepPage(): React.ReactElement {
     if (step === null) {
       return;
     }
-    setPhase(step.joinPreviousStep === true ? "questions" : "intro");
+    const nextPhase = step.joinPreviousStep === true ? "questions" : "intro";
+    setPhase(nextPhase);
+    // Intro всегда перечитывают заново: старый timerStartedAt иначе
+    // мгновенно сжигает фазу вопросов после «Далее» (остаток от прошлого кода/reload).
+    // Это сознательный trade-off: reload на timed-шаге даёт полный лимит снова.
+    if (nextPhase === "intro") {
+      clearStepTimer(step.stepIndex);
+      const paired = getNextAuditStep(step.stepIndex);
+      if (paired?.joinPreviousStep === true) {
+        clearStepTimer(paired.stepIndex);
+      }
+    }
     setIdentityChallenge(null);
     scrollPageToTop();
-  }, [slug, step]);
+  }, [clearStepTimer, slug, step]);
 
   useEffect(() => {
     if (step === null) {

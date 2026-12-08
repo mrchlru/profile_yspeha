@@ -5,9 +5,10 @@ import {
   questionCardSurfaceClass,
   stepQuestionTitleClass,
 } from "@/lib/stepPageTheme";
-import type {
-  AuditStep21Option,
-  AuditStep21Question,
+import {
+  isAuditStep21QuestionAnswered,
+  type AuditStep21Option,
+  type AuditStep21Question,
 } from "@/lib/audit/questions/step21Gerchikov";
 
 export type AuditGerchikovValue =
@@ -55,6 +56,11 @@ export function AuditGerchikovList({
       {questions.map((question, idx) => (
         <li
           key={question.id}
+          data-audit-unanswered={
+            isAuditStep21QuestionAnswered(question, answers[question.id] ?? null)
+              ? "false"
+              : "true"
+          }
           className={`${questionCardSurfaceClass} px-5 py-4 sm:px-6 sm:py-5`}
         >
           <_QuestionCardHeader
