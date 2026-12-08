@@ -17,6 +17,7 @@ import { screeningServerLog, zodIssuesForLog } from "@/lib/logging/screeningServ
 import { shortSessionRef } from "@/lib/logging/screeningSessionRef";
 import { prisma } from "@/lib/prisma";
 import { finalizeProctorSessionIfNeeded } from "@/lib/proctor/buildProctorViolationsReport";
+import { assertAuditSessionWritable } from "@/lib/audit/assertAuditSessionWritable";
 import { mergeAuditSubmitAnswers } from "@/lib/audit/mergeAuditSubmitAnswers";
 import { resolveStep4DataForAuditSubmit } from "@/lib/audit/resolveStep4DataForAuditSubmit";
 import { runAuditSubmitReportPipeline } from "@/lib/audit/runAuditSubmitReportPipeline";
@@ -34,7 +35,7 @@ export const dynamic = "force-dynamic";
  */
 export async function POST(
   req: NextRequest
-): Promise<NextResponse<{ ok: true } | { error: string }>> {
+): Promise<NextResponse<{ ok: true } | { error: string; code?: string }>> {
   const startedAt = Date.now();
 
   let jsonBody: unknown;
@@ -91,6 +92,23 @@ export async function POST(
 
   const consentAt = new Date(payload.consentRecordedAt);
   const candidateFolderKey = await _resolveCandidateFolderKeyForSubmit(payload.accessCode);
+  const accessInviteCode = normalizeAccessCode(payload.accessCode);
+
+  const writeGuard = await assertAuditSessionWritable({
+    sessionId: payload.sessionId,
+    accessCode: payload.accessCode,
+    allowIdempotentResubmit: true,
+  });
+  if (!writeGuard.ok) {
+    screeningServerLog("audit_submit", "session_not_writable", {
+      sessionRef,
+      reason: writeGuard.code,
+    });
+    return NextResponse.json(
+      { error: writeGuard.error, code: writeGuard.code },
+      { status: 409 }
+    );
+  }
 
   const existingRow = await prisma.auditSubmission.findUnique({
     where: { sessionId: payload.sessionId },
@@ -130,6 +148,7 @@ export async function POST(
         consentRecordedAt: consentAt,
         answers: mergedAnswers as Prisma.InputJsonValue,
         candidateFolderKey,
+        accessInviteCode,
       },
       update: {
         assesseeKey: assessee.key,
@@ -140,6 +159,7 @@ export async function POST(
         consentRecordedAt: consentAt,
         answers: mergedAnswers as Prisma.InputJsonValue,
         candidateFolderKey,
+        accessInviteCode,
       },
     });
     screeningServerLog("audit_submit", "db_upsert_ok", {

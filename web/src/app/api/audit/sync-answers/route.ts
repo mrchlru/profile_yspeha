@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@/generated/prisma/client";
 
 import { buildAuditAssesseeKey } from "@/lib/audit/auditAssesseeKey";
+import { assertAuditSessionWritable } from "@/lib/audit/assertAuditSessionWritable";
 import { checkAccessInviteForStartedAudit } from "@/lib/access/findActiveInvite";
+import { normalizeAccessCode } from "@/lib/access/accessCode";
 import { markAccessCodeStarted } from "@/lib/access/markAccessCodeStarted";
 import { isAuditAccessTestKind } from "@/lib/access/testKinds";
 import { screeningServerLog, zodIssuesForLog } from "@/lib/logging/screeningServerLog";
@@ -17,7 +19,9 @@ export const dynamic = "force-dynamic";
  */
 export async function POST(
   req: NextRequest
-): Promise<NextResponse<{ ok: true } | { error: string }>> {
+): Promise<
+  NextResponse<{ ok: true } | { error: string; code?: string }>
+> {
   let jsonBody: unknown;
   try {
     jsonBody = await req.json();
@@ -55,6 +59,21 @@ export async function POST(
     return NextResponse.json({ error: "Некорректные данные" }, { status: 400 });
   }
 
+  const writeGuard = await assertAuditSessionWritable({
+    sessionId: payload.sessionId,
+    accessCode: payload.accessCode,
+  });
+  if (!writeGuard.ok) {
+    screeningServerLog("audit_sync", "session_not_writable", {
+      sessionRef,
+      reason: writeGuard.code,
+    });
+    return NextResponse.json(
+      { error: writeGuard.error, code: writeGuard.code },
+      { status: 409 }
+    );
+  }
+
   const existing = await prisma.auditSubmission.findUnique({
     where: { sessionId: payload.sessionId },
     select: { answers: true },
@@ -73,6 +92,7 @@ export async function POST(
   };
 
   const consentAt = payload.consentRecordedAt ? new Date(payload.consentRecordedAt) : undefined;
+  const accessInviteCode = normalizeAccessCode(payload.accessCode);
 
   try {
     await prisma.auditSubmission.upsert({
@@ -86,6 +106,7 @@ export async function POST(
         personalDataConsent: payload.personalDataConsent ?? false,
         consentRecordedAt: consentAt ?? new Date(),
         answers: mergedAnswers as Prisma.InputJsonValue,
+        accessInviteCode,
       },
       update: {
         assesseeKey: assessee.key,
@@ -97,6 +118,7 @@ export async function POST(
           : {}),
         ...(consentAt !== undefined ? { consentRecordedAt: consentAt } : {}),
         answers: mergedAnswers as Prisma.InputJsonValue,
+        accessInviteCode,
       },
     });
     screeningServerLog("audit_sync", "step_saved", {

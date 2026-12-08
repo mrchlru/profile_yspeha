@@ -108,8 +108,12 @@ model AuditSubmission {
   /** Папка кандидата при прохождении батареи скрининга через `/api/audit/submit`. */
   candidateFolderKey String? @map("candidate_folder_key")
 
+  /** Код приглашения, с которым создана/ведётся эта сессия аудита. */
+  accessInviteCode String? @map("access_invite_code")
+
   @@index([assesseeKey, createdAt], map: "audit_submission_assessee_idx")
   @@index([candidateFolderKey], map: "audit_submission_candidate_folder_idx")
+  @@index([accessInviteCode], map: "audit_submission_access_invite_code_idx")
   @@map("audit_submission")
 }
 

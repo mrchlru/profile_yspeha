@@ -1,5 +1,6 @@
 import { buildAuditAssesseeKey } from "@/lib/audit/auditAssesseeKey";
 import type { AuditDashboardSource } from "@/lib/admin/buildEmployeeDashboardVisual";
+import { resolveAuditSessionActivityIso } from "@/lib/admin/auditReportActivityAt";
 import { parseEmployeeFolderKey } from "@/lib/admin/employeeFolderKey";
 import { formatMoscowDateTime } from "@/lib/datetime/moscowTime";
 import { prisma } from "@/lib/prisma";
@@ -102,7 +103,7 @@ export async function loadLatestAuditDashboardSource(
   return {
     sessionId: row.sessionId,
     sessionLabel: auditSession.label,
-    createdAt: row.createdAt.toISOString(),
+    createdAt: auditSession.createdAt,
     auditReport: row.auditReport,
     answers: row.answers,
     screeningStep2Data,
@@ -176,6 +177,7 @@ async function _listCandidateAuditSessions(
       createdAt: true,
       firstName: true,
       lastName: true,
+      auditReport: true,
     },
   });
 
@@ -194,6 +196,7 @@ async function _listCandidateAuditSessions(
             createdAt: true,
             firstName: true,
             lastName: true,
+            auditReport: true,
           },
         })
       : [];
@@ -207,7 +210,7 @@ async function _listCandidateAuditSessions(
     seen.add(row.sessionId);
     merged.push(_mapAuditSession(row));
   }
-  return merged;
+  return merged.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 }
 
 async function _listAssesseeAuditSessions(assesseeKey: string): Promise<FolderReportSessionRef[]> {
@@ -227,7 +230,8 @@ async function _listAssesseeAuditSessions(assesseeKey: string): Promise<FolderRe
 
   return rows
     .filter((row) => row.auditReport !== null)
-    .map((row) => _mapAuditSession(row));
+    .map((row) => _mapAuditSession(row))
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 }
 
 function _mapAuditSession(row: {
@@ -235,12 +239,19 @@ function _mapAuditSession(row: {
   createdAt: Date;
   firstName: string;
   lastName: string;
+  auditReport: unknown;
 }): FolderReportSessionRef {
+  const { activityAt, labelDate } = resolveAuditSessionActivityIso({
+    createdAt: row.createdAt,
+    auditReport: row.auditReport,
+  });
+  const dateLabel =
+    typeof labelDate === "string" ? labelDate : formatMoscowDateTime(labelDate);
   return {
     sessionId: row.sessionId,
     source: "audit",
-    label: `${row.lastName} ${row.firstName} — ${formatMoscowDateTime(row.createdAt)}`,
-    createdAt: row.createdAt.toISOString(),
+    label: `${row.lastName} ${row.firstName} — ${dateLabel}`,
+    createdAt: activityAt.toISOString(),
   };
 }
 
