@@ -8,6 +8,11 @@ import {
   stepInputClass,
   stepQuestionTitleClass,
 } from "@/lib/stepPageTheme";
+import {
+  clampTextToLimit,
+  TEXT_LIMIT_LONG,
+  TEXT_LIMIT_MEDIUM,
+} from "@/lib/validation/textLimits";
 
 export type AttestationRosenzweigTextListProps = {
   situations: ReadonlyArray<RosenzweigSituation>;
@@ -36,11 +41,22 @@ export function AttestationRosenzweigTextList({
           </p>
           <textarea
             value={answers[situation.id] ?? ""}
-            onChange={(event) => onAnswer(situation.id, event.target.value)}
+            maxLength={TEXT_LIMIT_LONG}
+            onChange={(event) =>
+              onAnswer(
+                situation.id,
+                clampTextToLimit(event.target.value, TEXT_LIMIT_LONG)
+              )
+            }
             rows={4}
             className={`${stepInputClass} min-h-[100px] w-full resize-y`}
             placeholder="Опишите ваши действия и слова…"
           />
+          {TEXT_LIMIT_LONG >= TEXT_LIMIT_MEDIUM ? (
+            <p className="mt-1 text-right text-xs text-[#8A8A8A]">
+              {(answers[situation.id] ?? "").length} / {TEXT_LIMIT_LONG}
+            </p>
+          ) : null}
         </li>
       ))}
     </ol>

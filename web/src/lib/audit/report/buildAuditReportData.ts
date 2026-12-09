@@ -106,7 +106,8 @@ function _collectFlatMetricsBody(
 
 function buildYearOverYearBlock(
   current: AuditReportMetrics,
-  previous: PreviousAuditSubmissionRow | null
+  previous: PreviousAuditSubmissionRow | null,
+  matchedByName: boolean = false
 ): AuditReportYoY | null {
   if (previous === null) {
     return null;
@@ -127,6 +128,7 @@ function buildYearOverYearBlock(
     previousSessionId: previous.sessionId,
     previousCreatedAt: formatMoscowDateTime(previous.createdAt),
     deltas,
+    ...(matchedByName ? { matchedByName: true } : {}),
   };
 }
 
@@ -140,6 +142,8 @@ type BuildAuditReportArgs = {
   reportProfile?: AuditReportProfile;
   /** Анкета ПРОФ СБ (step-4 скрининга) для батареи ТУ. */
   step4Data?: Step4Data;
+  /** YoY сопоставлен только по ФИ (без folderKey). */
+  previousMatchedByName?: boolean;
 };
 
 /**
@@ -176,7 +180,11 @@ export function buildAuditReportJson(input: BuildAuditReportArgs): AuditReportJs
     narrativeSections,
     conclusion: buildAuditConclusionData(input.answers),
     burnoutPiAlert: buildBurnoutPiAlertSummary(burnoutScores),
-    yoy: buildYearOverYearBlock(metrics, input.previous),
+    yoy: buildYearOverYearBlock(
+      metrics,
+      input.previous,
+      input.previousMatchedByName === true
+    ),
     ai: input.aiDraft,
     managerBrief: buildAuditManagerBrief(
       testBlocks,

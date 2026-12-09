@@ -51,6 +51,7 @@ import { reconcileProfSbEducationFolderLinks } from "@/lib/profSbEducation/recon
 import { listFolderAttestationSessions } from "@/lib/admin/folderAttestationSessions";
 import { listFolderSpecialistScreeningSessions } from "@/lib/admin/folderSpecialistScreeningSessions";
 import { formatMoscowDateTime } from "@/lib/datetime/moscowTime";
+import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 
 export type EmployeeFolderTypeFilter =
@@ -86,6 +87,8 @@ type FolderAccumulator = {
   firstName: string | null;
   middleName: string | null;
   inviteCode: string | null;
+  /** Коды приглашений, попавшие в папку (для флага тёзок у audit:). */
+  inviteCodes: Set<string>;
   lifecycleStatus: CandidateLifecycleStatus | null;
 };
 
@@ -125,8 +128,25 @@ function _upsertFolder(
       inviteCode: null,
       lifecycleStatus: null,
       ...patch,
+      inviteCodes: new Set<string>(
+        patch.inviteCodes ? [...patch.inviteCodes] : []
+      ),
     });
+    const created = map.get(key);
+    if (created && patch.inviteCode) {
+      created.inviteCodes.add(patch.inviteCode);
+    }
     return;
+  }
+
+  const inviteCodes = new Set(existing.inviteCodes);
+  if (patch.inviteCode) {
+    inviteCodes.add(patch.inviteCode);
+  }
+  if (patch.inviteCodes) {
+    for (const code of patch.inviteCodes) {
+      inviteCodes.add(code);
+    }
   }
 
   map.set(key, {
@@ -158,6 +178,7 @@ function _upsertFolder(
     firstName: patch.firstName ?? existing.firstName,
     middleName: patch.middleName ?? existing.middleName,
     inviteCode: patch.inviteCode ?? existing.inviteCode,
+    inviteCodes,
     lastActivityAt:
       patch.lastActivityAt &&
       (!existing.lastActivityAt || patch.lastActivityAt > existing.lastActivityAt)
@@ -202,6 +223,9 @@ function _toSummary(
     middleName: row.middleName,
     lifecycleStatus,
     isArchived,
+    ...(row.key.startsWith("audit:") && row.inviteCodes.size > 1
+      ? { possibleNameCollision: true }
+      : {}),
   };
 }
 
@@ -321,7 +345,6 @@ export async function listEmployeeFolders(
           candidateFolderKey: { not: null },
         },
         orderBy: { createdAt: "desc" },
-        take: 500,
         select: {
           code: true,
           candidateFolderKey: true,
@@ -335,8 +358,8 @@ export async function listEmployeeFolders(
         },
       }),
       prisma.screeningSubmission.findMany({
+        where: { kotReport: { not: Prisma.DbNull } },
         orderBy: { createdAt: "desc" },
-        take: 500,
         select: {
           createdAt: true,
           kotReport: true,
@@ -345,8 +368,8 @@ export async function listEmployeeFolders(
         },
       }),
       prisma.auditSubmission.findMany({
+        where: { auditReport: { not: Prisma.DbNull } },
         orderBy: { createdAt: "desc" },
-        take: 500,
         select: {
           assesseeKey: true,
           firstName: true,
@@ -354,6 +377,7 @@ export async function listEmployeeFolders(
           createdAt: true,
           auditReport: true,
           candidateFolderKey: true,
+          accessInviteCode: true,
         },
       }),
       prisma.accessInvite.findMany({
@@ -362,7 +386,6 @@ export async function listEmployeeFolders(
           candidateFolderKey: { not: null },
         },
         orderBy: { createdAt: "desc" },
-        take: 500,
         select: {
           code: true,
           candidateFolderKey: true,
@@ -376,8 +399,8 @@ export async function listEmployeeFolders(
         },
       }),
       prisma.profSbEducationSubmission.findMany({
+        where: { profReport: { not: Prisma.DbNull } },
         orderBy: { createdAt: "desc" },
-        take: 500,
         select: {
           createdAt: true,
           firstName: true,
@@ -393,7 +416,6 @@ export async function listEmployeeFolders(
           candidateFolderKey: { not: null },
         },
         orderBy: { createdAt: "desc" },
-        take: 500,
         select: {
           code: true,
           candidateFolderKey: true,
@@ -407,8 +429,8 @@ export async function listEmployeeFolders(
         },
       }),
       prisma.burnoutSubmission.findMany({
+        where: { burnoutReport: { not: Prisma.DbNull } },
         orderBy: { createdAt: "desc" },
-        take: 500,
         select: {
           createdAt: true,
           firstName: true,
@@ -424,7 +446,6 @@ export async function listEmployeeFolders(
           candidateFolderKey: { not: null },
         },
         orderBy: { createdAt: "desc" },
-        take: 500,
         select: {
           code: true,
           candidateFolderKey: true,
@@ -438,8 +459,8 @@ export async function listEmployeeFolders(
         },
       }),
       prisma.specialistScreeningSubmission.findMany({
+        where: { specialistScreeningReport: { not: Prisma.DbNull } },
         orderBy: { createdAt: "desc" },
-        take: 500,
         select: {
           createdAt: true,
           firstName: true,
@@ -455,7 +476,6 @@ export async function listEmployeeFolders(
           candidateFolderKey: { not: null },
         },
         orderBy: { createdAt: "desc" },
-        take: 500,
         select: {
           code: true,
           candidateFolderKey: true,
@@ -469,8 +489,8 @@ export async function listEmployeeFolders(
         },
       }),
       prisma.attestationSubmission.findMany({
+        where: { attestationReport: { not: Prisma.DbNull } },
         orderBy: { createdAt: "desc" },
-        take: 500,
         select: {
           createdAt: true,
           firstName: true,
@@ -567,6 +587,7 @@ export async function listEmployeeFolders(
       hasFullReport: hasReport,
       lastName: row.lastName,
       firstName: row.firstName,
+      inviteCode: row.accessInviteCode,
     });
   }
 

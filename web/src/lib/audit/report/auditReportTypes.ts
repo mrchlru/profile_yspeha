@@ -90,6 +90,8 @@ export type AuditReportYoY = {
   previousSessionId: string | null;
   previousCreatedAt: string | null;
   deltas: ReadonlyArray<AuditReportMetricDelta>;
+  /** true — прошлый замер найден только по ФИ (без folderKey). */
+  matchedByName?: boolean;
 };
 
 /** Структурированный HR-отчёт от LLM (json_schema synthesis). */

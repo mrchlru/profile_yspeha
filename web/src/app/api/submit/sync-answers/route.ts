@@ -9,16 +9,17 @@ import { screeningServerLog, zodIssuesForLog } from "@/lib/logging/screeningServ
 import { shortSessionRef } from "@/lib/logging/screeningSessionRef";
 import { prisma } from "@/lib/prisma";
 import { emptyScreeningStepDefaults } from "@/lib/screening/emptyScreeningStepDefaults";
+import { assertSessionWritable } from "@/lib/submission/assertSessionWritable";
 import { screeningSyncAnswersBodySchema } from "@/lib/validation/screeningSyncAnswersSchema";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Сохраняет ответы одного шага скрининга (инкрементальная синхронизация).
+ * Сохраняет ответы одного шага скрининга (атомарно, FOR UPDATE).
  */
 export async function POST(
   req: NextRequest
-): Promise<NextResponse<{ ok: true } | { error: string }>> {
+): Promise<NextResponse<{ ok: true } | { error: string; code?: string }>> {
   let jsonBody: unknown;
   try {
     jsonBody = await req.json();
@@ -52,6 +53,18 @@ export async function POST(
     await markAccessCodeStarted(payload.accessCode, invite.testKind);
   }
 
+  const writeGuard = await assertSessionWritable({
+    kind: "screening",
+    sessionId: payload.sessionId,
+    accessCode: payload.accessCode,
+  });
+  if (!writeGuard.ok) {
+    return NextResponse.json(
+      { error: writeGuard.error, code: writeGuard.code },
+      { status: 409 }
+    );
+  }
+
   const inviteMeta = await prisma.accessInvite.findFirst({
     where: { code: normalizeAccessCode(payload.accessCode) },
     select: {
@@ -70,78 +83,54 @@ export async function POST(
           .join(" ")
       : payload.profileName;
 
-  const existing = await prisma.screeningSubmission.findUnique({
-    where: { sessionId: payload.sessionId },
-    select: {
-      step1Data: true,
-      step2Data: true,
-      step3Data: true,
-      step4Data: true,
-    },
-  });
-
-  const defaults = emptyScreeningStepDefaults();
-  const step1Data =
-    payload.step === 1
-      ? payload.stepData
-      : existing?.step1Data ?? defaults.step1Data;
-  const step2Data =
-    payload.step === 2
-      ? payload.stepData
-      : existing?.step2Data ?? defaults.step2Data;
-  const step3Data =
-    payload.step === 3
-      ? payload.stepData
-      : existing?.step3Data ?? defaults.step3Data;
-  const step4Data =
-    payload.step === 4
-      ? payload.stepData
-      : existing?.step4Data ?? defaults.step4Data;
-
   const consentAt = payload.consentRecordedAt ? new Date(payload.consentRecordedAt) : undefined;
+  const accessInviteCode = normalizeAccessCode(payload.accessCode);
 
   try {
-    await prisma.screeningSubmission.upsert({
-      where: { sessionId: payload.sessionId },
-      create: {
-        sessionId: payload.sessionId,
-        profileName,
-        personalDataConsent: payload.personalDataConsent ?? false,
-        consentRecordedAt: consentAt ?? new Date(),
-        step1Data: step1Data as Prisma.InputJsonValue,
-        step2Data: step2Data as Prisma.InputJsonValue,
-        step3Data: step3Data as Prisma.InputJsonValue,
-        step4Data: step4Data as Prisma.InputJsonValue,
-        accessInviteCode: normalizeAccessCode(payload.accessCode),
-        candidateFolderKey: inviteMeta?.candidateFolderKey ?? null,
-        interviewFolderKey: inviteMeta?.interviewFolderKey ?? null,
-      },
-      update: {
-        profileName,
-        ...(payload.personalDataConsent !== undefined
-          ? { personalDataConsent: payload.personalDataConsent }
-          : {}),
-        ...(consentAt !== undefined ? { consentRecordedAt: consentAt } : {}),
-        step1Data: step1Data as Prisma.InputJsonValue,
-        step2Data: step2Data as Prisma.InputJsonValue,
-        step3Data: step3Data as Prisma.InputJsonValue,
-        step4Data: step4Data as Prisma.InputJsonValue,
-        accessInviteCode: normalizeAccessCode(payload.accessCode),
-        candidateFolderKey: inviteMeta?.candidateFolderKey ?? null,
-        interviewFolderKey: inviteMeta?.interviewFolderKey ?? null,
-      },
+    await _saveScreeningStepOnce({
+      payload,
+      profileName,
+      consentAt,
+      accessInviteCode,
+      inviteMeta,
     });
     screeningServerLog("screening_sync", "step_saved", {
       sessionRef,
       step: payload.step,
     });
   } catch (err) {
-    screeningServerLog("screening_sync", "step_save_failed", {
-      sessionRef,
-      step: payload.step,
-      errorName: err instanceof Error ? err.name : "unknown",
-    });
-    return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
+    if (
+      err instanceof Prisma.PrismaClientKnownRequestError &&
+      err.code === "P2002"
+    ) {
+      try {
+        await _saveScreeningStepOnce({
+          payload,
+          profileName,
+          consentAt,
+          accessInviteCode,
+          inviteMeta,
+        });
+        screeningServerLog("screening_sync", "step_saved_after_race", {
+          sessionRef,
+          step: payload.step,
+        });
+      } catch (retryErr) {
+        screeningServerLog("screening_sync", "step_save_failed", {
+          sessionRef,
+          step: payload.step,
+          errorName: retryErr instanceof Error ? retryErr.name : "unknown",
+        });
+        return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
+      }
+    } else {
+      screeningServerLog("screening_sync", "step_save_failed", {
+        sessionRef,
+        step: payload.step,
+        errorName: err instanceof Error ? err.name : "unknown",
+      });
+      return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
+    }
   }
 
   return NextResponse.json({ ok: true });
@@ -149,4 +138,90 @@ export async function POST(
 
 export function GET(): NextResponse<{ error: string }> {
   return NextResponse.json({ error: "Method Not Allowed" }, { status: 405 });
+}
+
+async function _saveScreeningStepOnce(input: {
+  payload: {
+    sessionId: string;
+    step: 1 | 2 | 3 | 4;
+    stepData: unknown;
+    personalDataConsent?: boolean;
+  };
+  profileName: string;
+  consentAt: Date | undefined;
+  accessInviteCode: string;
+  inviteMeta: {
+    candidateFolderKey: string | null;
+    interviewFolderKey: string | null;
+  } | null;
+}): Promise<void> {
+  const { payload, profileName, consentAt, accessInviteCode, inviteMeta } = input;
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`
+      SELECT 1 FROM screening_submission WHERE session_id = ${payload.sessionId} FOR UPDATE
+    `;
+    const existing = await tx.screeningSubmission.findUnique({
+      where: { sessionId: payload.sessionId },
+      select: {
+        step1Data: true,
+        step2Data: true,
+        step3Data: true,
+        step4Data: true,
+      },
+    });
+
+    const defaults = emptyScreeningStepDefaults();
+    const step1Data =
+      payload.step === 1
+        ? payload.stepData
+        : existing?.step1Data ?? defaults.step1Data;
+    const step2Data =
+      payload.step === 2
+        ? payload.stepData
+        : existing?.step2Data ?? defaults.step2Data;
+    const step3Data =
+      payload.step === 3
+        ? payload.stepData
+        : existing?.step3Data ?? defaults.step3Data;
+    const step4Data =
+      payload.step === 4
+        ? payload.stepData
+        : existing?.step4Data ?? defaults.step4Data;
+
+    if (existing === null) {
+      await tx.screeningSubmission.create({
+        data: {
+          sessionId: payload.sessionId,
+          profileName,
+          personalDataConsent: payload.personalDataConsent ?? false,
+          consentRecordedAt: consentAt ?? new Date(),
+          step1Data: step1Data as Prisma.InputJsonValue,
+          step2Data: step2Data as Prisma.InputJsonValue,
+          step3Data: step3Data as Prisma.InputJsonValue,
+          step4Data: step4Data as Prisma.InputJsonValue,
+          accessInviteCode,
+          candidateFolderKey: inviteMeta?.candidateFolderKey ?? null,
+          interviewFolderKey: inviteMeta?.interviewFolderKey ?? null,
+        },
+      });
+    } else {
+      await tx.screeningSubmission.update({
+        where: { sessionId: payload.sessionId },
+        data: {
+          profileName,
+          ...(payload.personalDataConsent !== undefined
+            ? { personalDataConsent: payload.personalDataConsent }
+            : {}),
+          ...(consentAt !== undefined ? { consentRecordedAt: consentAt } : {}),
+          step1Data: step1Data as Prisma.InputJsonValue,
+          step2Data: step2Data as Prisma.InputJsonValue,
+          step3Data: step3Data as Prisma.InputJsonValue,
+          step4Data: step4Data as Prisma.InputJsonValue,
+          accessInviteCode,
+          candidateFolderKey: inviteMeta?.candidateFolderKey ?? null,
+          interviewFolderKey: inviteMeta?.interviewFolderKey ?? null,
+        },
+      });
+    }
+  });
 }

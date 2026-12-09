@@ -67,6 +67,8 @@ export type EmployeeFolderSummary = {
   middleName: string | null;
   lifecycleStatus: CandidateLifecycleStatus | null;
   isArchived: boolean;
+  /** Папка audit: с несколькими разными кодами — возможны тёзки. */
+  possibleNameCollision?: boolean;
 };
 
 export type EmployeeFolderDetail = EmployeeFolderSummary & {

@@ -9,6 +9,12 @@ import {
 } from "@/lib/survey/surveyConstructorTheme";
 import { SURVEY_QUESTION_TYPE_LABELS } from "@/lib/survey/surveyQuestionTypeLabels";
 import type { SurveyQuestion, SurveySchemaDocument } from "@/lib/survey/surveyTypes";
+import {
+  clampTextToLimit,
+  TEXT_LIMIT_LONG,
+  TEXT_LIMIT_MEDIUM,
+  TEXT_LIMIT_SHORT,
+} from "@/lib/validation/textLimits";
 
 type CustomSurveyPlayerProps = {
   schema: SurveySchemaDocument;
@@ -182,14 +188,25 @@ function QuestionInput({
   onChange,
 }: QuestionInputProps): React.ReactElement | null {
   if (question.type === "short_text" || question.type === "long_text") {
+    const maxLength =
+      question.type === "long_text" ? TEXT_LIMIT_LONG : TEXT_LIMIT_SHORT;
+    const text = typeof value === "string" ? value : "";
     return (
-      <textarea
-        className="mt-3 w-full rounded-xl border border-[#E5E5E5] p-3 text-[15px]"
-        rows={question.type === "long_text" ? 4 : 2}
-        readOnly={readOnly}
-        value={typeof value === "string" ? value : ""}
-        onChange={(e) => onChange(e.target.value)}
-      />
+      <div>
+        <textarea
+          className="mt-3 w-full rounded-xl border border-[#E5E5E5] p-3 text-[15px]"
+          rows={question.type === "long_text" ? 4 : 2}
+          readOnly={readOnly}
+          maxLength={maxLength}
+          value={text}
+          onChange={(e) => onChange(clampTextToLimit(e.target.value, maxLength))}
+        />
+        {maxLength >= TEXT_LIMIT_MEDIUM ? (
+          <p className="mt-1 text-right text-xs text-[#8A8A8A]">
+            {text.length} / {maxLength}
+          </p>
+        ) : null}
+      </div>
     );
   }
 

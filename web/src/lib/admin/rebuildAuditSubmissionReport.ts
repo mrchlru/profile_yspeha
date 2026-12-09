@@ -14,6 +14,7 @@ export type RebuildAuditSubmissionReportInput = {
   stored: AuditReportJson | null;
   previous: PreviousAuditSubmissionRow | null;
   step4Data?: Step4Data;
+  previousMatchedByName?: boolean;
 };
 
 /**
@@ -37,6 +38,7 @@ export function rebuildAuditSubmissionReport(
   const report = buildAuditReportJson({
     answers: input.answers,
     previous: input.previous,
+    previousMatchedByName: input.previousMatchedByName === true,
     aiDraft,
     deliveryDraft,
     reportProfile: input.reportProfile,

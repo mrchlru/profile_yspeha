@@ -10,16 +10,18 @@ import { normalizeAccessCode } from "@/lib/access/accessCode";
 import { createEmptyProfSbEducationAnswers } from "@/lib/profSbEducation/profSbEducationTypes";
 import { resolveProfSbEducationFolderKey } from "@/lib/profSbEducation/reconcileProfSbEducationFolderLinks";
 import { prisma } from "@/lib/prisma";
+import { assertSessionWritable } from "@/lib/submission/assertSessionWritable";
+import { withLockedSubmission } from "@/lib/submission/withLockedSubmission";
 import { profSbEducationSyncAnswersBodySchema } from "@/lib/validation/profSbEducationSyncAnswersSchema";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Частичная синхронизация анкеты ПРОФ СБ + образование.
+ * Частичная синхронизация анкеты ПРОФ СБ (атомарное слияние).
  */
 export async function POST(
   req: NextRequest
-): Promise<NextResponse<{ ok: true } | { error: string }>> {
+): Promise<NextResponse<{ ok: true } | { error: string; code?: string }>> {
   let jsonBody: unknown;
   try {
     jsonBody = await req.json();
@@ -54,46 +56,20 @@ export async function POST(
     return NextResponse.json({ error: "Некорректные данные" }, { status: 400 });
   }
 
-  const existing = await prisma.profSbEducationSubmission.findUnique({
-    where: { sessionId: payload.sessionId },
-    select: { answers: true },
+  const writeGuard = await assertSessionWritable({
+    kind: "prof_sb_education",
+    sessionId: payload.sessionId,
+    accessCode: payload.accessCode,
   });
-
-  const empty = createEmptyProfSbEducationAnswers();
-  const prior =
-    existing !== null &&
-    existing.answers !== null &&
-    typeof existing.answers === "object"
-      ? (existing.answers as {
-          profSb?: Record<string, unknown>;
-          profEducation?: Record<string, unknown>;
-          source?: string;
-          step4Data?: unknown;
-        })
-      : null;
-
-  const mergedAnswers = {
-    profSb: {
-      ...(prior?.profSb ?? empty.profSb),
-      ...(payload.answers.profSb ?? {}),
-    },
-    profEducation: {
-      ...(prior?.profEducation ?? empty.profEducation),
-      ...(payload.answers.profEducation ?? {}),
-    },
-    ...(payload.answers.source !== undefined
-      ? { source: payload.answers.source }
-      : prior?.source !== undefined
-        ? { source: prior.source }
-        : {}),
-    ...(payload.answers.step4Data !== undefined
-      ? { step4Data: payload.answers.step4Data }
-      : prior?.step4Data !== undefined
-        ? { step4Data: prior.step4Data }
-        : {}),
-  };
+  if (!writeGuard.ok) {
+    return NextResponse.json(
+      { error: writeGuard.error, code: writeGuard.code },
+      { status: 409 }
+    );
+  }
 
   const consentAt = payload.consentRecordedAt ? new Date(payload.consentRecordedAt) : undefined;
+  const accessInviteCode = normalizeAccessCode(payload.accessCode);
   const candidateFolderKey = await resolveProfSbEducationFolderKey({
     accessInviteCode: payload.accessCode,
     firstName: assessee.firstNameDisplay,
@@ -101,32 +77,77 @@ export async function POST(
   });
 
   try {
-    await prisma.profSbEducationSubmission.upsert({
-      where: { sessionId: payload.sessionId },
-      create: {
-        sessionId: payload.sessionId,
-        assesseeKey: assessee.key,
-        assesseeKeyVer: assessee.version,
-        firstName: assessee.firstNameDisplay,
-        lastName: assessee.lastNameDisplay,
-        personalDataConsent: payload.personalDataConsent ?? false,
-        consentRecordedAt: consentAt ?? new Date(),
-        answers: mergedAnswers as Prisma.InputJsonValue,
-        accessInviteCode: normalizeAccessCode(payload.accessCode),
-        candidateFolderKey,
-      },
-      update: {
-        assesseeKey: assessee.key,
-        assesseeKeyVer: assessee.version,
-        firstName: assessee.firstNameDisplay,
-        lastName: assessee.lastNameDisplay,
-        ...(payload.personalDataConsent !== undefined
-          ? { personalDataConsent: payload.personalDataConsent }
-          : {}),
-        ...(consentAt !== undefined ? { consentRecordedAt: consentAt } : {}),
-        answers: mergedAnswers as Prisma.InputJsonValue,
-        accessInviteCode: normalizeAccessCode(payload.accessCode),
-        ...(candidateFolderKey ? { candidateFolderKey } : {}),
+    await withLockedSubmission({
+      table: "prof_sb_education_submission",
+      sessionId: payload.sessionId,
+      run: async (tx, existing) => {
+        const empty = createEmptyProfSbEducationAnswers();
+        const prior =
+          existing !== null &&
+          existing.answers !== null &&
+          typeof existing.answers === "object"
+            ? (existing.answers as {
+                profSb?: Record<string, unknown>;
+                profEducation?: Record<string, unknown>;
+                source?: string;
+                step4Data?: unknown;
+              })
+            : null;
+
+        const mergedAnswers = {
+          profSb: {
+            ...(prior?.profSb ?? empty.profSb),
+            ...(payload.answers.profSb ?? {}),
+          },
+          profEducation: {
+            ...(prior?.profEducation ?? empty.profEducation),
+            ...(payload.answers.profEducation ?? {}),
+          },
+          ...(payload.answers.source !== undefined
+            ? { source: payload.answers.source }
+            : prior?.source !== undefined
+              ? { source: prior.source }
+              : {}),
+          ...(payload.answers.step4Data !== undefined
+            ? { step4Data: payload.answers.step4Data }
+            : prior?.step4Data !== undefined
+              ? { step4Data: prior.step4Data }
+              : {}),
+        };
+
+        if (existing === null) {
+          await tx.profSbEducationSubmission.create({
+            data: {
+              sessionId: payload.sessionId,
+              assesseeKey: assessee.key,
+              assesseeKeyVer: assessee.version,
+              firstName: assessee.firstNameDisplay,
+              lastName: assessee.lastNameDisplay,
+              personalDataConsent: payload.personalDataConsent ?? false,
+              consentRecordedAt: consentAt ?? new Date(),
+              answers: mergedAnswers as Prisma.InputJsonValue,
+              accessInviteCode,
+              candidateFolderKey,
+            },
+          });
+        } else {
+          await tx.profSbEducationSubmission.update({
+            where: { sessionId: payload.sessionId },
+            data: {
+              assesseeKey: assessee.key,
+              assesseeKeyVer: assessee.version,
+              firstName: assessee.firstNameDisplay,
+              lastName: assessee.lastNameDisplay,
+              ...(payload.personalDataConsent !== undefined
+                ? { personalDataConsent: payload.personalDataConsent }
+                : {}),
+              ...(consentAt !== undefined ? { consentRecordedAt: consentAt } : {}),
+              answers: mergedAnswers as Prisma.InputJsonValue,
+              accessInviteCode,
+              ...(candidateFolderKey ? { candidateFolderKey } : {}),
+            },
+          });
+        }
       },
     });
     screeningServerLog("prof_sb_sync", "answers_saved", { sessionRef });

@@ -8,16 +8,18 @@ import { isAttestationTestKind } from "@/lib/access/testKinds";
 import { screeningServerLog, zodIssuesForLog } from "@/lib/logging/screeningServerLog";
 import { shortSessionRef } from "@/lib/logging/screeningSessionRef";
 import { prisma } from "@/lib/prisma";
+import { assertSessionWritable } from "@/lib/submission/assertSessionWritable";
+import { withLockedSubmission } from "@/lib/submission/withLockedSubmission";
 import { attestationSyncAnswersBodySchema } from "@/lib/validation/attestationSyncAnswersSchema";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Частичная синхронизация ответов аттестации.
+ * Частичная синхронизация ответов аттестации (атомарное слияние).
  */
 export async function POST(
   req: NextRequest
-): Promise<NextResponse<{ ok: true } | { error: string }>> {
+): Promise<NextResponse<{ ok: true } | { error: string; code?: string }>> {
   let jsonBody: unknown;
   try {
     jsonBody = await req.json();
@@ -52,18 +54,17 @@ export async function POST(
     return NextResponse.json({ error: "Некорректные данные" }, { status: 400 });
   }
 
-  const existing = await prisma.attestationSubmission.findUnique({
-    where: { sessionId: payload.sessionId },
-    select: { answers: true },
+  const writeGuard = await assertSessionWritable({
+    kind: "attestation",
+    sessionId: payload.sessionId,
+    accessCode: payload.accessCode,
   });
-
-  const mergedAnswers =
-    existing !== null && existing.answers !== null && typeof existing.answers === "object"
-      ? {
-          ...(existing.answers as Record<string, number | string | null>),
-          ...payload.answers,
-        }
-      : payload.answers;
+  if (!writeGuard.ok) {
+    return NextResponse.json(
+      { error: writeGuard.error, code: writeGuard.code },
+      { status: 409 }
+    );
+  }
 
   const consentAt = payload.consentRecordedAt ? new Date(payload.consentRecordedAt) : undefined;
   const accessInviteCode = normalizeAccessCode(payload.accessCode);
@@ -74,34 +75,54 @@ export async function POST(
   const candidateFolderKey = inviteMeta?.candidateFolderKey ?? null;
 
   try {
-    await prisma.attestationSubmission.upsert({
-      where: { sessionId: payload.sessionId },
-      create: {
-        sessionId: payload.sessionId,
-        assesseeKey: assessee.key,
-        assesseeKeyVer: assessee.version,
-        firstName: assessee.firstNameDisplay,
-        lastName: assessee.lastNameDisplay,
-        ...(payload.jobTitle !== undefined ? { jobTitle: payload.jobTitle.trim() } : {}),
-        personalDataConsent: payload.personalDataConsent ?? false,
-        consentRecordedAt: consentAt ?? new Date(),
-        answers: mergedAnswers as Prisma.InputJsonValue,
-        accessInviteCode,
-        candidateFolderKey,
-      },
-      update: {
-        assesseeKey: assessee.key,
-        assesseeKeyVer: assessee.version,
-        firstName: assessee.firstNameDisplay,
-        lastName: assessee.lastNameDisplay,
-        ...(payload.jobTitle !== undefined ? { jobTitle: payload.jobTitle.trim() } : {}),
-        ...(payload.personalDataConsent !== undefined
-          ? { personalDataConsent: payload.personalDataConsent }
-          : {}),
-        ...(consentAt !== undefined ? { consentRecordedAt: consentAt } : {}),
-        answers: mergedAnswers as Prisma.InputJsonValue,
-        accessInviteCode,
-        ...(candidateFolderKey !== null ? { candidateFolderKey } : {}),
+    await withLockedSubmission({
+      table: "attestation_submission",
+      sessionId: payload.sessionId,
+      run: async (tx, existing) => {
+        const mergedAnswers =
+          existing !== null &&
+          existing.answers !== null &&
+          typeof existing.answers === "object"
+            ? {
+                ...(existing.answers as Record<string, number | string | null>),
+                ...payload.answers,
+              }
+            : payload.answers;
+        if (existing === null) {
+          await tx.attestationSubmission.create({
+            data: {
+              sessionId: payload.sessionId,
+              assesseeKey: assessee.key,
+              assesseeKeyVer: assessee.version,
+              firstName: assessee.firstNameDisplay,
+              lastName: assessee.lastNameDisplay,
+              ...(payload.jobTitle !== undefined ? { jobTitle: payload.jobTitle.trim() } : {}),
+              personalDataConsent: payload.personalDataConsent ?? false,
+              consentRecordedAt: consentAt ?? new Date(),
+              answers: mergedAnswers as Prisma.InputJsonValue,
+              accessInviteCode,
+              candidateFolderKey,
+            },
+          });
+        } else {
+          await tx.attestationSubmission.update({
+            where: { sessionId: payload.sessionId },
+            data: {
+              assesseeKey: assessee.key,
+              assesseeKeyVer: assessee.version,
+              firstName: assessee.firstNameDisplay,
+              lastName: assessee.lastNameDisplay,
+              ...(payload.jobTitle !== undefined ? { jobTitle: payload.jobTitle.trim() } : {}),
+              ...(payload.personalDataConsent !== undefined
+                ? { personalDataConsent: payload.personalDataConsent }
+                : {}),
+              ...(consentAt !== undefined ? { consentRecordedAt: consentAt } : {}),
+              answers: mergedAnswers as Prisma.InputJsonValue,
+              accessInviteCode,
+              ...(candidateFolderKey !== null ? { candidateFolderKey } : {}),
+            },
+          });
+        }
       },
     });
     screeningServerLog("attestation_sync", "answers_saved", { sessionRef });

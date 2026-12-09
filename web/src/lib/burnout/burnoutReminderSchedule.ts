@@ -30,17 +30,26 @@ export type ScheduleBurnoutReminderInput = {
 };
 
 /**
- * Отменяет все ожидающие напоминания по сотруднику.
+ * Отменяет ожидающие напоминания: по folderKey если есть, иначе по assesseeKey.
  */
 export async function cancelPendingBurnoutReminders(
   assesseeKey: string,
-  reason: string
+  reason: string,
+  candidateFolderKey?: string | null
 ): Promise<number> {
+  const where =
+    candidateFolderKey && candidateFolderKey.trim().length > 0
+      ? {
+          candidateFolderKey,
+          status: BURNOUT_REMINDER_STATUS_SCHEDULED,
+        }
+      : {
+          assesseeKey,
+          candidateFolderKey: null,
+          status: BURNOUT_REMINDER_STATUS_SCHEDULED,
+        };
   const result = await prisma.burnoutReminderSchedule.updateMany({
-    where: {
-      assesseeKey,
-      status: BURNOUT_REMINDER_STATUS_SCHEDULED,
-    },
+    where,
     data: {
       status: BURNOUT_REMINDER_STATUS_CANCELLED,
       cancelledAt: new Date(),
@@ -58,7 +67,8 @@ export async function scheduleBurnoutReminder(
 ): Promise<string> {
   await cancelPendingBurnoutReminders(
     input.assesseeKey,
-    `replaced_by_${input.triggerKind}`
+    `replaced_by_${input.triggerKind}`,
+    input.candidateFolderKey
   );
 
   const row = await prisma.burnoutReminderSchedule.create({

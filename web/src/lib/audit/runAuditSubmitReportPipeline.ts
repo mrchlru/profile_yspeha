@@ -23,6 +23,7 @@ import {
 } from "@/lib/audit/report/resolveManagerBriefConclusion";
 import { rebuildManagerBriefWithPsychAi } from "@/lib/audit/report/rebuildManagerBriefWithPsychAi";
 import type { AuditReportJson } from "@/lib/audit/report/auditReportTypes";
+import { findPreviousAuditSubmission } from "@/lib/audit/findPreviousAuditSubmission";
 import { parseAuditAnswersPayload } from "@/lib/audit/report/parseAuditAnswersPayload";
 import { buildBurnoutPiAlertSummary } from "@/lib/burnout/burnoutPiCritical";
 import { trySendPiExhaustionAlert } from "@/lib/burnout/trySendPiExhaustionAlert";
@@ -33,6 +34,7 @@ import { scheduleAuditGoogleSheetsExport } from "@/lib/googleSheets/exportSubmis
 import { screeningServerLog } from "@/lib/logging/screeningServerLog";
 import { saveProfSbEducationFromAuditSubmit } from "@/lib/profSbEducation/saveProfSbEducationFromAuditSubmit";
 import { prisma } from "@/lib/prisma";
+import { markReportJobDone } from "@/lib/reportJobs/markReportJobDone";
 import { runScreeningReportPipelineForStoredInvite } from "@/lib/screening/runScreeningReportPipelineForStoredInvite";
 import { generateAuditManagerPdfBuffer, generateAuditPdfBuffer } from "@/lib/report/generateAuditPdf";
 import type { Step4Data } from "@/lib/step4/step4Types";
@@ -63,23 +65,26 @@ export async function runAuditSubmitReportPipeline(
     payload.answers as Record<string, Record<string, unknown>>
   );
 
-  const prevRow = await prisma.auditSubmission.findFirst({
-    where: {
-      assesseeKey: assessee.key,
-      NOT: { sessionId: payload.sessionId },
-    },
-    orderBy: { createdAt: "desc" },
-    select: { sessionId: true, createdAt: true, auditReport: true },
+  const currentMeta = await prisma.auditSubmission.findUnique({
+    where: { sessionId: payload.sessionId },
+    select: { candidateFolderKey: true, accessInviteCode: true },
   });
-
+  const prevMatch = await findPreviousAuditSubmission({
+    sessionId: payload.sessionId,
+    assesseeKey: assessee.key,
+    candidateFolderKey: currentMeta?.candidateFolderKey ?? null,
+    accessInviteCode:
+      currentMeta?.accessInviteCode ?? normalizeAccessCode(payload.accessCode),
+  });
   const previous =
-    prevRow !== null
+    prevMatch !== null
       ? {
-          sessionId: prevRow.sessionId,
-          createdAt: prevRow.createdAt,
-          auditReport: prevRow.auditReport,
+          sessionId: prevMatch.sessionId,
+          createdAt: prevMatch.createdAt,
+          auditReport: prevMatch.auditReport,
         }
       : null;
+  const previousMatchedByName = prevMatch?.matchedByName === true;
 
   const reportProfile = resolveAuditReportProfile(submitTestKind);
 
@@ -112,6 +117,7 @@ export async function runAuditSubmitReportPipeline(
   const report = buildAuditReportJson({
     answers: answersMap,
     previous,
+    previousMatchedByName,
     aiDraft: {
       conclusion: null,
       yearOverYearDynamics: null,
@@ -310,6 +316,12 @@ export async function runAuditSubmitReportPipeline(
     sessionRef,
     totalDurationMs: Date.now() - pipelineStartedAt,
   });
+
+  try {
+    await markReportJobDone({ kind: "audit", sessionId: payload.sessionId });
+  } catch {
+    /* очередь — best effort */
+  }
 
   if (submitTestKind === TEST_KIND_SCREENING) {
     try {

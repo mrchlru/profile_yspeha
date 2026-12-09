@@ -88,7 +88,8 @@ export async function regenerateAllStoredReports(): Promise<RegenerateStoredRepo
     },
   });
 
-  const lastReportByAssessee = new Map<string, AssesseeReportSnapshot>();
+  const lastReportByFolder = new Map<string, AssesseeReportSnapshot>();
+  const lastReportByAssesseeNoFolder = new Map<string, AssesseeReportSnapshot>();
 
   for (const row of auditRows) {
     managerStats.total += 1;
@@ -99,7 +100,11 @@ export async function regenerateAllStoredReports(): Promise<RegenerateStoredRepo
       const stored = parseStoredAuditReportJson(row.auditReport);
       const reportProfile = inferAuditReportProfileFromStored(stored);
       const step4Data = await loadStep4DataForAuditSession(row.sessionId);
-      const previousSnapshot = lastReportByAssessee.get(row.assesseeKey);
+      const folderKey = row.candidateFolderKey;
+      const previousSnapshot = folderKey
+        ? lastReportByFolder.get(folderKey)
+        : lastReportByAssesseeNoFolder.get(row.assesseeKey);
+      const previousMatchedByName = !folderKey && previousSnapshot !== undefined;
       const previous: PreviousAuditSubmissionRow | null = previousSnapshot
         ? {
             sessionId: previousSnapshot.sessionId,
@@ -113,6 +118,7 @@ export async function regenerateAllStoredReports(): Promise<RegenerateStoredRepo
         reportProfile,
         stored,
         previous,
+        previousMatchedByName,
         step4Data,
       });
       report.delivery.pdfGenerated = false;
@@ -174,11 +180,16 @@ export async function regenerateAllStoredReports(): Promise<RegenerateStoredRepo
         row.candidateFolderKey
       );
 
-      lastReportByAssessee.set(row.assesseeKey, {
+      const snapshot: AssesseeReportSnapshot = {
         sessionId: row.sessionId,
         createdAt: row.createdAt,
         report,
-      });
+      };
+      if (folderKey) {
+        lastReportByFolder.set(folderKey, snapshot);
+      } else {
+        lastReportByAssesseeNoFolder.set(row.assesseeKey, snapshot);
+      }
       managerStats.updated += 1;
     } catch (err) {
       managerStats.failed += 1;

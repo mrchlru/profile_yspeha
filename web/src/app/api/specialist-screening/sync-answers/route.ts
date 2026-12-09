@@ -8,16 +8,18 @@ import { isSpecialistScreeningTestKind } from "@/lib/access/testKinds";
 import { screeningServerLog, zodIssuesForLog } from "@/lib/logging/screeningServerLog";
 import { shortSessionRef } from "@/lib/logging/screeningSessionRef";
 import { prisma } from "@/lib/prisma";
+import { assertSessionWritable } from "@/lib/submission/assertSessionWritable";
+import { withLockedSubmission } from "@/lib/submission/withLockedSubmission";
 import { specialistScreeningSyncAnswersBodySchema } from "@/lib/validation/specialistScreeningSyncAnswersSchema";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Частичная синхронизация ответов скрининга направления к специалисту.
+ * Частичная синхронизация спецскрининга (атомарное слияние).
  */
 export async function POST(
   req: NextRequest
-): Promise<NextResponse<{ ok: true } | { error: string }>> {
+): Promise<NextResponse<{ ok: true } | { error: string; code?: string }>> {
   let jsonBody: unknown;
   try {
     jsonBody = await req.json();
@@ -52,27 +54,23 @@ export async function POST(
     return NextResponse.json({ error: "Некорректные данные" }, { status: 400 });
   }
 
-  const existing = await prisma.specialistScreeningSubmission.findUnique({
-    where: { sessionId: payload.sessionId },
-    select: { answers: true, specialistScreeningReport: true },
+  const writeGuard = await assertSessionWritable({
+    kind: "specialist_screening",
+    sessionId: payload.sessionId,
+    accessCode: payload.accessCode,
   });
-  if (existing?.specialistScreeningReport != null) {
-    // Готовый отчёт не трогаем промежуточным sync (иначе «восстановление» затирает историю).
-    screeningServerLog("specialist_screening_sync", "skipped_completed_session", {
-      sessionRef,
-    });
-    return NextResponse.json({ ok: true });
+  if (!writeGuard.ok) {
+    if (writeGuard.code === "session_already_completed") {
+      screeningServerLog("specialist_screening_sync", "skipped_completed_session", {
+        sessionRef,
+      });
+      return NextResponse.json({ ok: true });
+    }
+    return NextResponse.json(
+      { error: writeGuard.error, code: writeGuard.code },
+      { status: 409 }
+    );
   }
-
-  const mergedAnswers =
-    existing !== null &&
-    existing.answers !== null &&
-    typeof existing.answers === "object"
-      ? {
-          ...(existing.answers as Record<string, number | null>),
-          ...payload.answers,
-        }
-      : payload.answers;
 
   const consentAt = payload.consentRecordedAt ? new Date(payload.consentRecordedAt) : undefined;
   const accessInviteCode = normalizeAccessCode(payload.accessCode);
@@ -83,32 +81,52 @@ export async function POST(
   const candidateFolderKey = inviteMeta?.candidateFolderKey ?? null;
 
   try {
-    await prisma.specialistScreeningSubmission.upsert({
-      where: { sessionId: payload.sessionId },
-      create: {
-        sessionId: payload.sessionId,
-        assesseeKey: assessee.key,
-        assesseeKeyVer: assessee.version,
-        firstName: assessee.firstNameDisplay,
-        lastName: assessee.lastNameDisplay,
-        personalDataConsent: payload.personalDataConsent ?? false,
-        consentRecordedAt: consentAt ?? new Date(),
-        answers: mergedAnswers as Prisma.InputJsonValue,
-        accessInviteCode,
-        candidateFolderKey,
-      },
-      update: {
-        assesseeKey: assessee.key,
-        assesseeKeyVer: assessee.version,
-        firstName: assessee.firstNameDisplay,
-        lastName: assessee.lastNameDisplay,
-        ...(payload.personalDataConsent !== undefined
-          ? { personalDataConsent: payload.personalDataConsent }
-          : {}),
-        ...(consentAt !== undefined ? { consentRecordedAt: consentAt } : {}),
-        answers: mergedAnswers as Prisma.InputJsonValue,
-        accessInviteCode,
-        ...(candidateFolderKey !== null ? { candidateFolderKey } : {}),
+    await withLockedSubmission({
+      table: "specialist_screening_submission",
+      sessionId: payload.sessionId,
+      run: async (tx, existing) => {
+        const mergedAnswers =
+          existing !== null &&
+          existing.answers !== null &&
+          typeof existing.answers === "object"
+            ? {
+                ...(existing.answers as Record<string, number | null>),
+                ...payload.answers,
+              }
+            : payload.answers;
+        if (existing === null) {
+          await tx.specialistScreeningSubmission.create({
+            data: {
+              sessionId: payload.sessionId,
+              assesseeKey: assessee.key,
+              assesseeKeyVer: assessee.version,
+              firstName: assessee.firstNameDisplay,
+              lastName: assessee.lastNameDisplay,
+              personalDataConsent: payload.personalDataConsent ?? false,
+              consentRecordedAt: consentAt ?? new Date(),
+              answers: mergedAnswers as Prisma.InputJsonValue,
+              accessInviteCode,
+              candidateFolderKey,
+            },
+          });
+        } else {
+          await tx.specialistScreeningSubmission.update({
+            where: { sessionId: payload.sessionId },
+            data: {
+              assesseeKey: assessee.key,
+              assesseeKeyVer: assessee.version,
+              firstName: assessee.firstNameDisplay,
+              lastName: assessee.lastNameDisplay,
+              ...(payload.personalDataConsent !== undefined
+                ? { personalDataConsent: payload.personalDataConsent }
+                : {}),
+              ...(consentAt !== undefined ? { consentRecordedAt: consentAt } : {}),
+              answers: mergedAnswers as Prisma.InputJsonValue,
+              accessInviteCode,
+              ...(candidateFolderKey !== null ? { candidateFolderKey } : {}),
+            },
+          });
+        }
       },
     });
     screeningServerLog("specialist_screening_sync", "answers_saved", { sessionRef });

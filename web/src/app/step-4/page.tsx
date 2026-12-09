@@ -40,6 +40,12 @@ import {
   type Step4RequiredSectionDomId,
 } from "@/lib/validation/stepCompletion";
 import {
+  clampTextToLimit,
+  TEXT_LIMIT_LONG,
+  TEXT_LIMIT_MEDIUM,
+  TEXT_LIMIT_SHORT,
+} from "@/lib/validation/textLimits";
+import {
   STEP4_MAX_CONFERENCES,
   STEP4_MAX_COURSES,
   STEP4_MAX_EDUCATION_ENTRIES,
@@ -158,17 +164,27 @@ function TextField(props: {
   placeholder?: string;
   onChange: (value: string) => void;
   type?: "text" | "email" | "tel" | "date" | "number";
+  maxLength?: number;
 }): React.ReactElement {
+  const maxLength = props.maxLength ?? TEXT_LIMIT_SHORT;
   return (
     <div>
       <label className={stepLabelClass}>{props.label}</label>
       <input
         type={props.type ?? "text"}
         value={props.value}
-        onChange={(e) => props.onChange(e.target.value)}
+        maxLength={maxLength}
+        onChange={(e) =>
+          props.onChange(clampTextToLimit(e.target.value, maxLength))
+        }
         placeholder={props.placeholder}
         className={stepInputClass}
       />
+      {maxLength >= TEXT_LIMIT_MEDIUM ? (
+        <p className="mt-1 text-right text-xs text-[#8A8A8A]">
+          {props.value.length} / {maxLength}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -179,17 +195,27 @@ function TextareaField(props: {
   placeholder?: string;
   onChange: (value: string) => void;
   rows?: number;
+  maxLength?: number;
 }): React.ReactElement {
+  const maxLength = props.maxLength ?? TEXT_LIMIT_LONG;
   return (
     <div className="sm:col-span-2">
       <label className={stepLabelClass}>{props.label}</label>
       <textarea
         value={props.value}
-        onChange={(e) => props.onChange(e.target.value)}
+        maxLength={maxLength}
+        onChange={(e) =>
+          props.onChange(clampTextToLimit(e.target.value, maxLength))
+        }
         placeholder={props.placeholder}
         rows={props.rows ?? 3}
         className={`${stepInputClass} resize-y`}
       />
+      {maxLength >= TEXT_LIMIT_MEDIUM ? (
+        <p className="mt-1 text-right text-xs text-[#8A8A8A]">
+          {props.value.length} / {maxLength}
+        </p>
+      ) : null}
     </div>
   );
 }

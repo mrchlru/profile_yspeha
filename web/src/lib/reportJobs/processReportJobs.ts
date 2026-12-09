@@ -1,6 +1,9 @@
 import { screeningServerLog } from "@/lib/logging/screeningServerLog";
 import { shortSessionRef } from "@/lib/logging/screeningSessionRef";
 import { prisma } from "@/lib/prisma";
+import { runAuditReportJobFromSession } from "@/lib/reportJobs/runAuditReportJobFromSession";
+
+export { tryClaimAuditReportStart } from "@/lib/reportJobs/tryClaimAuditReportStart";
 
 const STALE_LOCK_MS = 15 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
@@ -52,15 +55,27 @@ async function _claimNextJob(): Promise<ClaimedJob | null> {
 async function _runJob(job: ClaimedJob): Promise<void> {
   const sessionRef = shortSessionRef(job.sessionId);
   try {
-    // Полный запуск пайплайнов из очереди — следующий шаг; сейчас фиксируем claim/retry каркас.
-    screeningServerLog("report_job", "processed_mark_done", {
-      jobId: job.id,
-      kind: job.kind,
-      sessionRef,
-    });
+    if (job.kind === "audit") {
+      const ok = await runAuditReportJobFromSession(job.sessionId);
+      if (!ok) {
+        throw new Error("audit_report_job_not_runnable");
+      }
+    } else {
+      // Остальные kind: каркас до отдельных пайплайнов из очереди.
+      screeningServerLog("report_job", "processed_mark_done_stub_kind", {
+        jobId: job.id,
+        kind: job.kind,
+        sessionRef,
+      });
+    }
     await prisma.reportJob.update({
       where: { id: job.id },
       data: { status: "done", lockedAt: null, lastError: null },
+    });
+    screeningServerLog("report_job", "processed_done", {
+      jobId: job.id,
+      kind: job.kind,
+      sessionRef,
     });
   } catch (err) {
     const attempts = job.attempts + 1;
@@ -83,36 +98,4 @@ async function _runJob(job: ClaimedJob): Promise<void> {
       attempts: String(attempts),
     });
   }
-}
-
-/**
- * Claim reportStartedAt для аудита: только один воркер запускает пайплайн.
- */
-export async function tryClaimAuditReportStart(sessionId: string): Promise<boolean> {
-  const now = new Date();
-  const staleBefore = new Date(Date.now() - STALE_LOCK_MS);
-  const existing = await prisma.auditSubmission.findUnique({
-    where: { sessionId },
-    select: { auditReport: true, reportStartedAt: true },
-  });
-  if (existing === null) {
-    return false;
-  }
-  if (existing.auditReport !== null && existing.auditReport !== undefined) {
-    return false;
-  }
-  if (
-    existing.reportStartedAt !== null &&
-    existing.reportStartedAt.getTime() >= staleBefore.getTime()
-  ) {
-    return false;
-  }
-  const claimed = await prisma.auditSubmission.updateMany({
-    where: {
-      sessionId,
-      OR: [{ reportStartedAt: null }, { reportStartedAt: { lt: staleBefore } }],
-    },
-    data: { reportStartedAt: now },
-  });
-  return claimed.count === 1;
 }
