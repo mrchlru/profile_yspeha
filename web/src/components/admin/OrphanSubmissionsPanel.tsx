@@ -16,7 +16,7 @@ export type OrphanSubmissionsPanelProps = {
 };
 
 /**
- * Список прохождений без папки и без отчёта (только просмотр/выгрузка answers).
+ * Список прохождений/кодов без отчёта (просмотр и выгрузка answers).
  */
 export function OrphanSubmissionsPanel({
   embedded = false,
@@ -51,6 +51,9 @@ export function OrphanSubmissionsPanel({
   }, [load]);
 
   async function downloadAnswers(row: OrphanSubmissionRow): Promise<void> {
+    if (row.kind === "invite_used_empty") {
+      return;
+    }
     setError(null);
     try {
       const query = new URLSearchParams({ kind: row.kind, sessionId: row.sessionId });
@@ -64,12 +67,10 @@ export function OrphanSubmissionsPanel({
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download =
-        res.headers.get("Content-Disposition")?.match(/filename\*=UTF-8''([^;]+)/)?.[1]
-          ? decodeURIComponent(
-              res.headers.get("Content-Disposition")!.match(/filename\*=UTF-8''([^;]+)/)![1]!
-            )
-          : `orphan_${row.kind}.json`;
+      const matched = res.headers.get("Content-Disposition")?.match(/filename\*=UTF-8''([^;]+)/);
+      anchor.download = matched?.[1]
+        ? decodeURIComponent(matched[1])
+        : `orphan_${row.kind}.json`;
       anchor.click();
       URL.revokeObjectURL(url);
     } catch {
@@ -77,11 +78,14 @@ export function OrphanSubmissionsPanel({
     }
   }
 
+  const withAnswers = items.filter((row) => row.kind !== "invite_used_empty").length;
+  const emptyInvites = items.length - withAnswers;
+
   return (
     <div className="space-y-4">
       <p className={adminPanelMutedTextClass}>
-        Сессии с ответами, у которых нет папки сотрудника и нет готового отчёта. Только просмотр и
-        выгрузка JSON — ничего не удаляется.
+        1) сессии с ответами, но без готового отчёта (даже если папка уже есть); 2) коды «Пройден»
+        без answers. Только просмотр/JSON — ничего не удаляется.
       </p>
 
       <div className="flex flex-wrap gap-3">
@@ -102,18 +106,19 @@ export function OrphanSubmissionsPanel({
       ) : null}
 
       {!busy && items.length === 0 && !error ? (
-        <p className={adminPanelMutedTextClass}>Потерянных сессий не найдено.</p>
+        <p className={adminPanelMutedTextClass}>Потерянных записей не найдено.</p>
       ) : null}
 
       {items.length > 0 ? (
         <div className="overflow-x-auto rounded-2xl border border-black/10">
-          <table className="w-full min-w-[720px] border-collapse text-left text-[13px]">
+          <table className="w-full min-w-[860px] border-collapse text-left text-[13px]">
             <thead>
               <tr className="border-b border-black/10 text-[#8C8C8C]">
                 <th className="px-3 py-2 font-bold">Тест</th>
                 <th className="px-3 py-2 font-bold">ФИО</th>
                 <th className="px-3 py-2 font-bold">Код</th>
-                <th className="px-3 py-2 font-bold">Шаги/ключи</th>
+                <th className="px-3 py-2 font-bold">Папка</th>
+                <th className="px-3 py-2 font-bold">Ключи</th>
                 <th className="px-3 py-2 font-bold">Когда</th>
                 <th className="px-3 py-2 font-bold">Session</th>
                 <th className="px-3 py-2 font-bold" />
@@ -127,6 +132,9 @@ export function OrphanSubmissionsPanel({
                   <td className="px-3 py-2 font-mono text-[12px] text-[#5F5E5E]">
                     {row.accessInviteCode ?? "—"}
                   </td>
+                  <td className="px-3 py-2 text-[12px] text-[#5F5E5E]">
+                    {row.unbound ? "нет" : "есть"}
+                  </td>
                   <td className="px-3 py-2 tabular-nums text-[#5F5E5E]">
                     {String(row.answerKeyCount)}
                   </td>
@@ -134,16 +142,22 @@ export function OrphanSubmissionsPanel({
                     {formatMoscowDateTime(row.createdAt)}
                   </td>
                   <td className="px-3 py-2 font-mono text-[11px] text-[#8C8C8C]">
-                    {row.sessionId.slice(0, 8)}…
+                    {row.sessionId.startsWith("invite:")
+                      ? "—"
+                      : `${row.sessionId.slice(0, 8)}…`}
                   </td>
                   <td className="px-3 py-2">
-                    <Button
-                      type="button"
-                      className={adminSecondaryMutedButtonClass}
-                      onClick={() => void downloadAnswers(row)}
-                    >
-                      JSON
-                    </Button>
+                    {row.kind === "invite_used_empty" ? (
+                      <span className="text-[12px] text-[#8C8C8C]">нет JSON</span>
+                    ) : (
+                      <Button
+                        type="button"
+                        className={adminSecondaryMutedButtonClass}
+                        onClick={() => void downloadAnswers(row)}
+                      >
+                        JSON
+                      </Button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -154,8 +168,9 @@ export function OrphanSubmissionsPanel({
 
       {items.length > 0 ? (
         <p className={adminPanelMutedTextClass}>
-          Найдено: {String(items.length)}. Если есть код — в «Приглашениях» можно «Завершить
-          прохождение», чтобы дособрать отчёт и привязать к папке.
+          Найдено: {String(items.length)} (сессий без отчёта: {String(withAnswers)}, кодов без
+          answers: {String(emptyInvites)}). Если есть код и answers — в «Приглашениях» можно
+          «Завершить прохождение».
         </p>
       ) : null}
     </div>
