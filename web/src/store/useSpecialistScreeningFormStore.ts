@@ -194,9 +194,15 @@ export const useSpecialistScreeningFormStore = create<SpecialistScreeningFormSto
         consentRecordedAt: state.consentRecordedAt,
         answers: state.answers,
         accessCodeSnapshot: state.accessCodeSnapshot,
-        submissionStatus: state.submissionStatus,
+        submissionStatus:
+          state.submissionStatus === "submitting" ? "idle" : state.submissionStatus,
         submitError: state.submitError,
       }),
+      onRehydrateStorage: () => (state) => {
+        if (state?.submissionStatus === "submitting") {
+          state.submissionStatus = "idle";
+        }
+      },
     }
   )
 );

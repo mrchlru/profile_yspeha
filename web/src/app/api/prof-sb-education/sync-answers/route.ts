@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@/generated/prisma/client";
 
 import { buildAuditAssesseeKey } from "@/lib/audit/auditAssesseeKey";
-import { checkAccessInvite } from "@/lib/access/findActiveInvite";
+import { checkAccessInviteForStartedAudit } from "@/lib/access/findActiveInvite";
 import { isProfSbEducationTestKind } from "@/lib/access/testKinds";
 import { screeningServerLog, zodIssuesForLog } from "@/lib/logging/screeningServerLog";
 import { shortSessionRef } from "@/lib/logging/screeningSessionRef";
@@ -38,7 +38,7 @@ export async function POST(
   const payload = parsed.data;
   const sessionRef = shortSessionRef(payload.sessionId);
 
-  const invite = await checkAccessInvite(payload.accessCode);
+  const invite = await checkAccessInviteForStartedAudit(payload.accessCode);
   if (invite.status !== "ok" && invite.status !== "used") {
     return NextResponse.json({ error: "Недействительный код доступа" }, { status: 403 });
   }
@@ -64,7 +64,12 @@ export async function POST(
     existing !== null &&
     existing.answers !== null &&
     typeof existing.answers === "object"
-      ? (existing.answers as { profSb?: Record<string, unknown>; profEducation?: Record<string, unknown> })
+      ? (existing.answers as {
+          profSb?: Record<string, unknown>;
+          profEducation?: Record<string, unknown>;
+          source?: string;
+          step4Data?: unknown;
+        })
       : null;
 
   const mergedAnswers = {
@@ -76,6 +81,16 @@ export async function POST(
       ...(prior?.profEducation ?? empty.profEducation),
       ...(payload.answers.profEducation ?? {}),
     },
+    ...(payload.answers.source !== undefined
+      ? { source: payload.answers.source }
+      : prior?.source !== undefined
+        ? { source: prior.source }
+        : {}),
+    ...(payload.answers.step4Data !== undefined
+      ? { step4Data: payload.answers.step4Data }
+      : prior?.step4Data !== undefined
+        ? { step4Data: prior.step4Data }
+        : {}),
   };
 
   const consentAt = payload.consentRecordedAt ? new Date(payload.consentRecordedAt) : undefined;

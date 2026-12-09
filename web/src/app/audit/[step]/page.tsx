@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { StepLayout } from "@/components/StepLayout";
 import { AuditTestIntro } from "@/components/audit/AuditTestIntro";
@@ -77,6 +77,7 @@ export default function AuditStepPage(): React.ReactElement {
   const displayTotalSteps = sequenceProgress?.totalSteps ?? AUDIT_TOTAL_STEPS;
   const displayStepIndex = sequenceProgress?.stepNumber ?? stepIndex;
 
+  const stepSaveLockRef = useRef(false);
   const [phase, setPhase] = useState<"intro" | "questions">(() =>
     step?.joinPreviousStep === true ? "questions" : "intro"
   );
@@ -144,6 +145,9 @@ export default function AuditStepPage(): React.ReactElement {
 
   const handleCompleteStep = useCallback(
     (completedStep: AuditStepConfig) => {
+      if (stepSaveLockRef.current) {
+        return;
+      }
       let next = getNextAuditStep(completedStep.stepIndex);
       if (battery !== null && batteryStepSequence !== null) {
         const nextIndex = getNextBatteryStepIndexFromSequence(
@@ -152,19 +156,22 @@ export default function AuditStepPage(): React.ReactElement {
         );
         next = nextIndex !== null ? getAuditStepByIndex(nextIndex) : null;
       }
-      if (next !== null && next.joinPreviousStep === true) {
-        inheritStepTimer(completedStep.stepIndex, next.stepIndex);
-      }
-      clearStepTimer(completedStep.stepIndex);
-      markStepCompleted(completedStep.stepIndex);
 
       void (async () => {
+        stepSaveLockRef.current = true;
         setStepSaveInFlight(true);
         setStepSaveError(null);
         try {
+          // Сначала сервер, потом unlock шага — иначе при сбое sync шаг уже «пройден».
           await awaitStepTransitionClientSync({
             auditStepIndex: completedStep.stepIndex,
           });
+
+          if (next !== null && next.joinPreviousStep === true) {
+            inheritStepTimer(completedStep.stepIndex, next.stepIndex);
+          }
+          clearStepTimer(completedStep.stepIndex);
+          markStepCompleted(completedStep.stepIndex);
 
           if (battery !== null && batteryStepSequence !== null) {
             const nextRoute = getBatteryNextRouteAfterStep(
@@ -186,6 +193,7 @@ export default function AuditStepPage(): React.ReactElement {
         } catch (err) {
           setStepSaveError(formatStepSaveError(err));
         } finally {
+          stepSaveLockRef.current = false;
           setStepSaveInFlight(false);
         }
       })();

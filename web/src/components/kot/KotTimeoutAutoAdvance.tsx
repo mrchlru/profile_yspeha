@@ -5,7 +5,10 @@ import { useRouter } from "next/navigation";
 import { useKotBlockAnswersFromTimer } from "@/components/kot/KotTimeGate";
 import { clientSessionRef, screeningClientLog } from "@/lib/logging/screeningClientLog";
 import { finalizeKotStep1AfterTimeout } from "@/lib/kot/kotStep1Finalize";
-import { syncScreeningStepNow } from "@/lib/screening/syncScreeningStepClient";
+import {
+  flushScreeningStepSync,
+  syncScreeningStepNow,
+} from "@/lib/screening/syncScreeningStepClient";
 import { setScreeningMaxStepCookie } from "@/lib/screeningProgressCookie";
 import { useFormStore } from "@/store/useFormStore";
 
@@ -31,6 +34,7 @@ export function KotTimeoutAutoAdvance(): null {
     setScreeningMaxStepCookie(2);
     void (async () => {
       try {
+        await flushScreeningStepSync(1);
         await syncScreeningStepNow(1);
         router.replace("/step-2");
       } catch {

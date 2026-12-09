@@ -1376,11 +1376,11 @@ export default function Step4Page(): React.ReactElement {
                   setStepSaveError(null);
                   try {
                     if (tuBatteryMode && batteryStepSequence !== null) {
-                      markStepCompleted(BATTERY_PROF_SB_STEP_MARKER);
                       await awaitStepTransitionClientSync({
                         auditStepIndex: BATTERY_PROF_SB_STEP_MARKER,
                         syncScreeningStep4: true,
                       });
+                      markStepCompleted(BATTERY_PROF_SB_STEP_MARKER);
                       const nextRoute = getBatteryNextRouteAfterStep(
                         batteryStepSequence,
                         BATTERY_PROF_SB_STEP_MARKER

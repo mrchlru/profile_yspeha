@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { checkAccessInvite } from "@/lib/access/findActiveInvite";
+import { checkAccessInviteForStartedAudit } from "@/lib/access/findActiveInvite";
 import { markAccessCodeStarted } from "@/lib/access/markAccessCodeStarted";
 import { parseAuditBatteryStepOrder, testKindUsesAuditBatteryStepOrder } from "@/lib/access/auditBatteryStepOrder";
 import { isTestKind } from "@/lib/access/testKinds";
@@ -27,6 +27,7 @@ export async function POST(
         avProctorDisabled?: boolean;
         candidateFirstName?: string;
         candidateLastName?: string;
+        expiredButStarted?: boolean;
       }
     | { error: string }
   >
@@ -45,7 +46,7 @@ export async function POST(
     return NextResponse.json({ error: "Некорректные данные" }, { status: 400 });
   }
 
-  const invite = await checkAccessInvite(parsed.data.code);
+  const invite = await checkAccessInviteForStartedAudit(parsed.data.code);
   if (invite.status === "expired") {
     screeningServerLog("access_validate", "code_expired", {});
     return NextResponse.json(
@@ -72,8 +73,16 @@ export async function POST(
     return NextResponse.json({ error: "Код не найден или недействителен" }, { status: 404 });
   }
 
-  screeningServerLog("access_validate", "ok", { testKind: invite.testKind });
-  await markAccessCodeStarted(parsed.data.code, invite.testKind);
+  screeningServerLog("access_validate", "ok", {
+    testKind: invite.testKind,
+    expiredButStarted: invite.expiredButStarted === true ? "1" : "0",
+  });
+  if (invite.expiredButStarted !== true) {
+    await markAccessCodeStarted(parsed.data.code, invite.testKind);
+  }
+
+  const expiredFlag =
+    invite.expiredButStarted === true ? ({ expiredButStarted: true } as const) : {};
 
   if (isTestKind(invite.testKind) && testKindUsesAuditBatteryStepOrder(invite.testKind)) {
     const row = await prisma.accessInvite.findFirst({
@@ -96,6 +105,7 @@ export async function POST(
       auditBatteryStepOrder,
       devMode: invite.devMode,
       avProctorDisabled: invite.avProctorDisabled,
+      ...expiredFlag,
       ...(invite.candidateFirstName
         ? { candidateFirstName: invite.candidateFirstName }
         : {}),
@@ -107,6 +117,7 @@ export async function POST(
     testKind: invite.testKind,
     devMode: invite.devMode,
     avProctorDisabled: invite.avProctorDisabled,
+    ...expiredFlag,
     ...(invite.candidateFirstName ? { candidateFirstName: invite.candidateFirstName } : {}),
     ...(invite.candidateLastName ? { candidateLastName: invite.candidateLastName } : {}),
   });

@@ -5,7 +5,7 @@ const sectionAnswersSchema = z.record(
   z.union([z.string(), z.number(), z.boolean(), z.null()])
 );
 
-/** Частичная синхронизация анкеты ПРОФ СБ + образование. */
+/** Частичная синхронизация анкеты ПРОФ СБ + образование (в т.ч. step4Data). */
 export const profSbEducationSyncAnswersBodySchema = z.object({
   sessionId: z.string().trim().min(8).max(80),
   accessCode: z.string().trim().min(8).max(32),
@@ -17,8 +17,10 @@ export const profSbEducationSyncAnswersBodySchema = z.object({
     .object({
       profSb: sectionAnswersSchema.optional(),
       profEducation: sectionAnswersSchema.optional(),
+      source: z.string().trim().max(80).optional(),
+      step4Data: z.unknown().optional(),
     })
-    .strict(),
+    .passthrough(),
 });
 
 export type ProfSbEducationSyncAnswersBody = z.infer<typeof profSbEducationSyncAnswersBodySchema>;

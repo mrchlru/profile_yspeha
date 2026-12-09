@@ -3,7 +3,7 @@ import { Prisma } from "@/generated/prisma/client";
 
 import { buildAuditAssesseeKey } from "@/lib/audit/auditAssesseeKey";
 import { normalizeAccessCode } from "@/lib/access/accessCode";
-import { checkAccessInvite } from "@/lib/access/findActiveInvite";
+import { checkAccessInviteForStartedAudit } from "@/lib/access/findActiveInvite";
 import { markAccessCodeUsed } from "@/lib/access/markAccessCodeUsed";
 import { isBurnoutTestKind, TEST_KIND_BURNOUT } from "@/lib/access/testKinds";
 import { computeMaslachBurnoutScores } from "@/lib/burnout/computeMaslachBurnoutScores";
@@ -69,7 +69,7 @@ export async function POST(
     return NextResponse.json({ error: "Некорректные данные" }, { status: 400 });
   }
 
-  const invite = await checkAccessInvite(payload.accessCode);
+  const invite = await checkAccessInviteForStartedAudit(payload.accessCode);
   if (invite.status !== "ok" && invite.status !== "used") {
     screeningServerLog("burnout_submit", "invalid_access_code", {
       sessionRef,

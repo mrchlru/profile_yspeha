@@ -7,7 +7,10 @@ import { BurnoutQuestionsLayout } from "@/components/burnout/BurnoutQuestionsLay
 import { MaslachBurnoutLikertList } from "@/components/burnout/MaslachBurnoutLikertList";
 import { StepLayout } from "@/components/StepLayout";
 import { StepSaveErrorNotice } from "@/components/StepSaveErrorNotice";
-import { syncBurnoutAnswersNow } from "@/lib/burnout/syncBurnoutAnswersClient";
+import {
+  flushBurnoutAnswersSync,
+  syncBurnoutAnswersNow,
+} from "@/lib/burnout/syncBurnoutAnswersClient";
 import { formatStepSaveError } from "@/lib/sync/formatStepSaveError";
 import { useBurnoutAccessReady } from "@/hooks/useBurnoutAccessGate";
 import {
@@ -56,6 +59,7 @@ export default function BurnoutTestPage(): React.ReactElement {
       setStepSaveInFlight(true);
       setStepSaveError(null);
       try {
+        await flushBurnoutAnswersSync();
         await syncBurnoutAnswersNow();
         router.push("/burnout/finish");
       } catch (err) {

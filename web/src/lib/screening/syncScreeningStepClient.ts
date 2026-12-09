@@ -1,13 +1,30 @@
 import { screeningClientLog } from "@/lib/logging/screeningClientLog";
 import { shortSessionRef } from "@/lib/logging/screeningSessionRef";
+import { flushDebouncedSync, queueDebouncedSync } from "@/lib/sync/queueDebouncedSync";
+import { SessionStateError } from "@/lib/sync/sessionStateError";
 import { postJsonRequireOnline } from "@/lib/sync/unstableConnection";
 import { useAuditFormStore } from "@/store/useAuditFormStore";
 import { useFormStore } from "@/store/useFormStore";
 
 export type ScreeningSyncStep = 1 | 2 | 3 | 4;
 
-/** Не используется: сохранение только при переходе на следующий шаг. */
-export function queueScreeningStepSync(_step: ScreeningSyncStep): void {}
+function _screeningSyncKey(step: ScreeningSyncStep): string {
+  return `screening:${step}`;
+}
+
+/**
+ * Фоновое сохранение шага скрининга после каждого изменения данных.
+ */
+export function queueScreeningStepSync(step: ScreeningSyncStep): void {
+  queueDebouncedSync(_screeningSyncKey(step), () => syncScreeningStepNow(step), 700);
+}
+
+/**
+ * Сбрасывает debounce шага перед принудительным sync.
+ */
+export async function flushScreeningStepSync(step: ScreeningSyncStep): Promise<void> {
+  await flushDebouncedSync(_screeningSyncKey(step));
+}
 
 /**
  * Сохраняет шаг скрининга на сервер; при ошибке сети бросает исключение.
@@ -26,14 +43,25 @@ async function _syncScreeningStep(step: ScreeningSyncStep): Promise<void> {
     inAuditBattery && step === 4 ? audit.sessionId : form.sessionId;
 
   if (!sessionId || accessCode.length < 8) {
-    return;
+    screeningClientLog("screening_step_sync_skipped_no_session", {
+      step: String(step),
+      hasSession: sessionId ? "1" : "0",
+      hasCode: accessCode.length >= 8 ? "1" : "0",
+    });
+    throw new SessionStateError();
   }
 
   const profileName =
     form.profileName.trim() ||
     [audit.lastName, audit.firstName].filter((part) => part.trim().length > 0).join(" ").trim();
   if (profileName.length === 0) {
-    return;
+    screeningClientLog("screening_step_sync_skipped_no_name", {
+      step: String(step),
+      sessionRef: shortSessionRef(sessionId),
+    });
+    throw new SessionStateError(
+      "Не указаны фамилия или имя. Вернитесь на введение ФИО и продолжите тест."
+    );
   }
 
   const stepData =

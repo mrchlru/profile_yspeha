@@ -389,6 +389,7 @@ async function _listProfWithoutReport(): Promise<OrphanSubmissionRow[]> {
 
 /**
  * Коды «Пройден» без сохранённых ответов (частый фантом в приглашениях).
+ * Учитывает и submissions с тем же ФИО без привязанного кода (сироты sync).
  */
 async function _listUsedInvitesWithoutAnswers(): Promise<OrphanSubmissionRow[]> {
   const invites = await prisma.accessInvite.findMany({
@@ -399,6 +400,7 @@ async function _listUsedInvitesWithoutAnswers(): Promise<OrphanSubmissionRow[]> 
       code: true,
       testKind: true,
       usedAt: true,
+      createdAt: true,
       candidateFolderKey: true,
       candidateLastName: true,
       candidateFirstName: true,
@@ -409,10 +411,24 @@ async function _listUsedInvitesWithoutAnswers(): Promise<OrphanSubmissionRow[]> 
   const relevant = invites.filter((invite) => _isStandaloneOrAuditInvite(invite.testKind));
   const codes = relevant.map((invite) => invite.code);
   const codesWithAnswers = await _codesThatHaveAnswers(codes);
+  const namesWithAnswers = await _namesThatHaveAnswers(
+    relevant
+      .filter((invite) => !codesWithAnswers.has(invite.code))
+      .map((invite) => ({
+        firstName: invite.candidateFirstName,
+        lastName: invite.candidateLastName,
+        notBefore: invite.createdAt,
+      }))
+  );
 
   const out: OrphanSubmissionRow[] = [];
   for (const invite of relevant) {
     if (codesWithAnswers.has(invite.code)) {
+      continue;
+    }
+    const nameKey = _personNameKey(invite.candidateLastName, invite.candidateFirstName);
+    if (nameKey !== null && namesWithAnswers.has(nameKey)) {
+      // Ответы есть под ФИО без кода — это отдельная orphan-сессия, не «пустой код».
       continue;
     }
     const name = [invite.candidateLastName, invite.candidateFirstName, invite.candidateMiddleName]
@@ -433,6 +449,68 @@ async function _listUsedInvitesWithoutAnswers(): Promise<OrphanSubmissionRow[]> 
     });
   }
   return out;
+}
+
+function _personNameKey(lastName: string | null, firstName: string | null): string | null {
+  const last = (lastName ?? "").trim().toLowerCase();
+  const first = (firstName ?? "").trim().toLowerCase();
+  if (last.length === 0 || first.length === 0) {
+    return null;
+  }
+  return `${last}|${first}`;
+}
+
+/**
+ * ФИО с непустыми answers (в т.ч. без accessInviteCode) — чтобы не дублировать «код без ответов».
+ */
+async function _namesThatHaveAnswers(
+  people: ReadonlyArray<{
+    firstName: string | null;
+    lastName: string | null;
+    notBefore: Date;
+  }>
+): Promise<Set<string>> {
+  const keys = new Set<string>();
+  const unique = new Map<string, Date>();
+  for (const person of people) {
+    const key = _personNameKey(person.lastName, person.firstName);
+    if (key === null) {
+      continue;
+    }
+    const prev = unique.get(key);
+    if (prev === undefined || person.notBefore < prev) {
+      unique.set(key, person.notBefore);
+    }
+  }
+  if (unique.size === 0) {
+    return keys;
+  }
+
+  const orClauses: Prisma.AuditSubmissionWhereInput[] = [];
+  for (const [key, notBefore] of unique) {
+    const [lastName, firstName] = key.split("|");
+    orClauses.push({
+      lastName: { equals: lastName, mode: "insensitive" },
+      firstName: { equals: firstName, mode: "insensitive" },
+      createdAt: { gte: notBefore },
+    });
+  }
+
+  const rows = await prisma.auditSubmission.findMany({
+    where: { OR: orClauses },
+    select: { firstName: true, lastName: true, answers: true },
+    take: 2000,
+  });
+  for (const row of rows) {
+    if (_jsonKeyCount(row.answers) === 0) {
+      continue;
+    }
+    const key = _personNameKey(row.lastName, row.firstName);
+    if (key !== null) {
+      keys.add(key);
+    }
+  }
+  return keys;
 }
 
 async function _codesThatHaveAnswers(codes: ReadonlyArray<string>): Promise<Set<string>> {

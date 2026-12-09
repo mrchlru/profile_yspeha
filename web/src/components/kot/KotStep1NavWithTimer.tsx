@@ -5,7 +5,10 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/Button";
 import { useKotBlockAnswersFromTimer } from "@/components/kot/KotTimeGate";
 import { finalizeKotStep1AfterTimeout } from "@/lib/kot/kotStep1Finalize";
-import { syncScreeningStepNow } from "@/lib/screening/syncScreeningStepClient";
+import {
+  flushScreeningStepSync,
+  syncScreeningStepNow,
+} from "@/lib/screening/syncScreeningStepClient";
 import { formatStepSaveError } from "@/lib/sync/formatStepSaveError";
 import { stepNavPrimaryButtonClass } from "@/lib/stepPageTheme";
 import { setScreeningMaxStepCookie } from "@/lib/screeningProgressCookie";
@@ -41,6 +44,7 @@ export function KotStep1NavWithTimer(props: Props): React.ReactElement {
               const { step1Data } = useFormStore.getState();
               setStep1Data(finalizeKotStep1AfterTimeout(step1Data));
               setScreeningMaxStepCookie(2);
+              await flushScreeningStepSync(1);
               await syncScreeningStepNow(1);
               router.push("/step-2");
             } catch (err) {
