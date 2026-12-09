@@ -6,6 +6,7 @@ import type {
   ReportExportCandidate,
   ReportExportTestKind,
 } from "@/lib/admin/reportExportKinds";
+import { resolveSpecialistScreeningActivity } from "@/lib/admin/specialistScreeningActivityAt";
 import type { AuditReportProfile } from "@/lib/audit/report/auditReportProfile";
 import { prisma } from "@/lib/prisma";
 
@@ -251,13 +252,17 @@ async function _listSpecialistScreeningCandidates(): Promise<ReportExportCandida
       continue;
     }
     seen.add(row.assesseeKey);
+    const activity = resolveSpecialistScreeningActivity({
+      createdAt: row.createdAt,
+      report: row.specialistScreeningReport,
+    });
     out.push({
       sessionId: row.sessionId,
       folderKey: row.candidateFolderKey,
       lastName: row.lastName,
       firstName: row.firstName,
       displayName: `${row.lastName} ${row.firstName}`.trim(),
-      completedAt: row.createdAt.toISOString(),
+      completedAt: activity.activityAt.toISOString(),
     });
   }
 

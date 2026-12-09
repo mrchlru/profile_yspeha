@@ -1,3 +1,4 @@
+import { resolveSpecialistScreeningActivity } from "@/lib/admin/specialistScreeningActivityAt";
 import type { SpecialistScreeningReportJson } from "@/lib/specialistScreening/specialistScreeningReportTypes";
 import { computeSpecialistScreeningScores } from "@/lib/specialistScreening/computeSpecialistScreeningScores";
 import { buildSpecialistScreeningInterpretation } from "@/lib/specialistScreening/specialistScreeningInterpretation";
@@ -10,7 +11,10 @@ export type SpecialistScreeningReportView = {
   sessionId: string;
   personName: string;
   folderKey: string | null;
+  /** ISO момента для сортировки/экспорта (заключение ИИ / расчёт / createdAt). */
   createdAt: string;
+  /** Подпись «Пройден» в МСК. */
+  completedAtLabel: string;
   computedAt: string | null;
   interpretation: SpecialistScreeningInterpretation;
   referralSuggested: boolean;
@@ -47,11 +51,17 @@ export async function buildSpecialistScreeningReportView(
     return null;
   }
 
+  const activity = resolveSpecialistScreeningActivity({
+    createdAt: row.createdAt,
+    report,
+  });
+
   return {
     sessionId: row.sessionId,
     personName: `${row.lastName} ${row.firstName}`,
     folderKey: row.candidateFolderKey,
-    createdAt: row.createdAt.toISOString(),
+    createdAt: activity.activityAt.toISOString(),
+    completedAtLabel: activity.dateLabel,
     computedAt: report.computedAt,
     interpretation: report.interpretation,
     referralSuggested: report.interpretation.referralSuggested,
