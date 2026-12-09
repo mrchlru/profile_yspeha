@@ -18,6 +18,7 @@ const kindSchema = z.enum([
   "burnout",
   "attestation",
   "prof_sb_education",
+  "invite_used_empty",
 ]);
 
 /**

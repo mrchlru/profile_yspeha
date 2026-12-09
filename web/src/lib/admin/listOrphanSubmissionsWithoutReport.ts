@@ -1,6 +1,15 @@
 import { Prisma } from "@/generated/prisma/client";
 
-import { ADMIN_EMPLOYEE_ASSESSMENT_LABEL, TEST_KIND_LABELS } from "@/lib/access/testKinds";
+import {
+  ADMIN_EMPLOYEE_ASSESSMENT_LABEL,
+  isAttestationTestKind,
+  isAuditAccessTestKind,
+  isBurnoutTestKind,
+  isProfSbEducationTestKind,
+  isSpecialistScreeningTestKind,
+  TEST_KIND_LABELS,
+  type TestKind,
+} from "@/lib/access/testKinds";
 import { prisma } from "@/lib/prisma";
 
 export type OrphanSubmissionKind =
@@ -8,7 +17,8 @@ export type OrphanSubmissionKind =
   | "specialist_screening"
   | "burnout"
   | "attestation"
-  | "prof_sb_education";
+  | "prof_sb_education"
+  | "invite_used_empty";
 
 export type OrphanSubmissionRow = {
   kind: OrphanSubmissionKind;
@@ -17,33 +27,39 @@ export type OrphanSubmissionRow = {
   personName: string;
   createdAt: string;
   accessInviteCode: string | null;
+  candidateFolderKey: string | null;
   answerKeyCount: number;
   hasReport: boolean;
+  /** Нет папки сотрудника. */
+  unbound: boolean;
 };
 
-const LIMIT_PER_KIND = 200;
+const LIMIT_PER_KIND = 500;
 
 /**
- * Прохождения без папки и без отчёта — «потерянные» ответы для главного админа.
+ * Потерянные данные для главного админа:
+ * 1) прохождения с ответами без готового отчёта (с папкой или без);
+ * 2) приглашения «Пройден» без submission с ответами.
  */
 export async function listOrphanSubmissionsWithoutReport(): Promise<
   ReadonlyArray<OrphanSubmissionRow>
 > {
-  const [audit, specialist, burnout, attestation, prof] = await Promise.all([
-    _listAuditOrphans(),
-    _listSpecialistOrphans(),
-    _listBurnoutOrphans(),
-    _listAttestationOrphans(),
-    _listProfOrphans(),
+  const [audit, specialist, burnout, attestation, prof, emptyInvites] = await Promise.all([
+    _listAuditWithoutReport(),
+    _listSpecialistWithoutReport(),
+    _listBurnoutWithoutReport(),
+    _listAttestationWithoutReport(),
+    _listProfWithoutReport(),
+    _listUsedInvitesWithoutAnswers(),
   ]);
 
-  return [...audit, ...specialist, ...burnout, ...attestation, ...prof].sort(
+  return [...audit, ...specialist, ...burnout, ...attestation, ...prof, ...emptyInvites].sort(
     (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)
   );
 }
 
 /**
- * Сырые answers одной «сиротской» сессии (только без папки).
+ * Сырые answers сессии без готового отчёта.
  */
 export async function loadOrphanSubmissionAnswers(input: {
   kind: OrphanSubmissionKind;
@@ -57,6 +73,10 @@ export async function loadOrphanSubmissionAnswers(input: {
   createdAt: string;
   answers: unknown;
 } | null> {
+  if (input.kind === "invite_used_empty") {
+    return null;
+  }
+
   if (input.kind === "audit") {
     const row = await prisma.auditSubmission.findUnique({
       where: { sessionId: input.sessionId },
@@ -68,20 +88,13 @@ export async function loadOrphanSubmissionAnswers(input: {
         candidateFolderKey: true,
         createdAt: true,
         answers: true,
+        auditReport: true,
       },
     });
-    if (!row || row.candidateFolderKey !== null) {
+    if (!row || _hasJsonReport(row.auditReport)) {
       return null;
     }
-    return {
-      kind: "audit",
-      sessionId: row.sessionId,
-      personName: `${row.lastName} ${row.firstName}`.trim(),
-      accessInviteCode: row.accessInviteCode,
-      candidateFolderKey: row.candidateFolderKey,
-      createdAt: row.createdAt.toISOString(),
-      answers: row.answers,
-    };
+    return _answersPayload("audit", row);
   }
 
   if (input.kind === "specialist_screening") {
@@ -95,20 +108,13 @@ export async function loadOrphanSubmissionAnswers(input: {
         candidateFolderKey: true,
         createdAt: true,
         answers: true,
+        specialistScreeningReport: true,
       },
     });
-    if (!row || row.candidateFolderKey !== null) {
+    if (!row || _hasJsonReport(row.specialistScreeningReport)) {
       return null;
     }
-    return {
-      kind: "specialist_screening",
-      sessionId: row.sessionId,
-      personName: `${row.lastName} ${row.firstName}`.trim(),
-      accessInviteCode: row.accessInviteCode,
-      candidateFolderKey: row.candidateFolderKey,
-      createdAt: row.createdAt.toISOString(),
-      answers: row.answers,
-    };
+    return _answersPayload("specialist_screening", row);
   }
 
   if (input.kind === "burnout") {
@@ -122,20 +128,13 @@ export async function loadOrphanSubmissionAnswers(input: {
         candidateFolderKey: true,
         createdAt: true,
         answers: true,
+        burnoutReport: true,
       },
     });
-    if (!row || row.candidateFolderKey !== null) {
+    if (!row || _hasJsonReport(row.burnoutReport)) {
       return null;
     }
-    return {
-      kind: "burnout",
-      sessionId: row.sessionId,
-      personName: `${row.lastName} ${row.firstName}`.trim(),
-      accessInviteCode: row.accessInviteCode,
-      candidateFolderKey: row.candidateFolderKey,
-      createdAt: row.createdAt.toISOString(),
-      answers: row.answers,
-    };
+    return _answersPayload("burnout", row);
   }
 
   if (input.kind === "attestation") {
@@ -149,20 +148,13 @@ export async function loadOrphanSubmissionAnswers(input: {
         candidateFolderKey: true,
         createdAt: true,
         answers: true,
+        attestationReport: true,
       },
     });
-    if (!row || row.candidateFolderKey !== null) {
+    if (!row || _hasJsonReport(row.attestationReport)) {
       return null;
     }
-    return {
-      kind: "attestation",
-      sessionId: row.sessionId,
-      personName: `${row.lastName} ${row.firstName}`.trim(),
-      accessInviteCode: row.accessInviteCode,
-      candidateFolderKey: row.candidateFolderKey,
-      createdAt: row.createdAt.toISOString(),
-      answers: row.answers,
-    };
+    return _answersPayload("attestation", row);
   }
 
   const row = await prisma.profSbEducationSubmission.findUnique({
@@ -175,13 +167,37 @@ export async function loadOrphanSubmissionAnswers(input: {
       candidateFolderKey: true,
       createdAt: true,
       answers: true,
+      profReport: true,
     },
   });
-  if (!row || row.candidateFolderKey !== null) {
+  if (!row || _hasJsonReport(row.profReport)) {
     return null;
   }
+  return _answersPayload("prof_sb_education", row);
+}
+
+function _answersPayload(
+  kind: Exclude<OrphanSubmissionKind, "invite_used_empty">,
+  row: {
+    sessionId: string;
+    firstName: string;
+    lastName: string;
+    accessInviteCode: string | null;
+    candidateFolderKey: string | null;
+    createdAt: Date;
+    answers: unknown;
+  }
+): {
+  kind: OrphanSubmissionKind;
+  sessionId: string;
+  personName: string;
+  accessInviteCode: string | null;
+  candidateFolderKey: string | null;
+  createdAt: string;
+  answers: unknown;
+} {
   return {
-    kind: "prof_sb_education",
+    kind,
     sessionId: row.sessionId,
     personName: `${row.lastName} ${row.firstName}`.trim(),
     accessInviteCode: row.accessInviteCode,
@@ -191,11 +207,10 @@ export async function loadOrphanSubmissionAnswers(input: {
   };
 }
 
-async function _listAuditOrphans(): Promise<OrphanSubmissionRow[]> {
+async function _listAuditWithoutReport(): Promise<OrphanSubmissionRow[]> {
   const rows = await prisma.auditSubmission.findMany({
     where: {
-      candidateFolderKey: null,
-      auditReport: { equals: Prisma.DbNull },
+      OR: [{ auditReport: { equals: Prisma.DbNull } }, { candidateFolderKey: null }],
     },
     orderBy: { createdAt: "desc" },
     take: LIMIT_PER_KIND,
@@ -205,11 +220,13 @@ async function _listAuditOrphans(): Promise<OrphanSubmissionRow[]> {
       firstName: true,
       lastName: true,
       accessInviteCode: true,
+      candidateFolderKey: true,
       answers: true,
       auditReport: true,
     },
   });
   return rows
+    .filter((row) => _jsonKeyCount(row.answers) > 0 && !_hasJsonReport(row.auditReport))
     .map((row) =>
       _toRow({
         kind: "audit",
@@ -219,18 +236,19 @@ async function _listAuditOrphans(): Promise<OrphanSubmissionRow[]> {
         firstName: row.firstName,
         lastName: row.lastName,
         accessInviteCode: row.accessInviteCode,
+        candidateFolderKey: row.candidateFolderKey,
         answers: row.answers,
-        hasReport: row.auditReport !== null && row.auditReport !== undefined,
       })
-    )
-    .filter((row) => row.answerKeyCount > 0);
+    );
 }
 
-async function _listSpecialistOrphans(): Promise<OrphanSubmissionRow[]> {
+async function _listSpecialistWithoutReport(): Promise<OrphanSubmissionRow[]> {
   const rows = await prisma.specialistScreeningSubmission.findMany({
     where: {
-      candidateFolderKey: null,
-      specialistScreeningReport: { equals: Prisma.DbNull },
+      OR: [
+        { specialistScreeningReport: { equals: Prisma.DbNull } },
+        { candidateFolderKey: null },
+      ],
     },
     orderBy: { createdAt: "desc" },
     take: LIMIT_PER_KIND,
@@ -240,11 +258,15 @@ async function _listSpecialistOrphans(): Promise<OrphanSubmissionRow[]> {
       firstName: true,
       lastName: true,
       accessInviteCode: true,
+      candidateFolderKey: true,
       answers: true,
       specialistScreeningReport: true,
     },
   });
   return rows
+    .filter(
+      (row) => _jsonKeyCount(row.answers) > 0 && !_hasJsonReport(row.specialistScreeningReport)
+    )
     .map((row) =>
       _toRow({
         kind: "specialist_screening",
@@ -254,18 +276,16 @@ async function _listSpecialistOrphans(): Promise<OrphanSubmissionRow[]> {
         firstName: row.firstName,
         lastName: row.lastName,
         accessInviteCode: row.accessInviteCode,
+        candidateFolderKey: row.candidateFolderKey,
         answers: row.answers,
-        hasReport: row.specialistScreeningReport !== null,
       })
-    )
-    .filter((row) => row.answerKeyCount > 0);
+    );
 }
 
-async function _listBurnoutOrphans(): Promise<OrphanSubmissionRow[]> {
+async function _listBurnoutWithoutReport(): Promise<OrphanSubmissionRow[]> {
   const rows = await prisma.burnoutSubmission.findMany({
     where: {
-      candidateFolderKey: null,
-      burnoutReport: { equals: Prisma.DbNull },
+      OR: [{ burnoutReport: { equals: Prisma.DbNull } }, { candidateFolderKey: null }],
     },
     orderBy: { createdAt: "desc" },
     take: LIMIT_PER_KIND,
@@ -275,11 +295,13 @@ async function _listBurnoutOrphans(): Promise<OrphanSubmissionRow[]> {
       firstName: true,
       lastName: true,
       accessInviteCode: true,
+      candidateFolderKey: true,
       answers: true,
       burnoutReport: true,
     },
   });
   return rows
+    .filter((row) => _jsonKeyCount(row.answers) > 0 && !_hasJsonReport(row.burnoutReport))
     .map((row) =>
       _toRow({
         kind: "burnout",
@@ -289,18 +311,16 @@ async function _listBurnoutOrphans(): Promise<OrphanSubmissionRow[]> {
         firstName: row.firstName,
         lastName: row.lastName,
         accessInviteCode: row.accessInviteCode,
+        candidateFolderKey: row.candidateFolderKey,
         answers: row.answers,
-        hasReport: row.burnoutReport !== null,
       })
-    )
-    .filter((row) => row.answerKeyCount > 0);
+    );
 }
 
-async function _listAttestationOrphans(): Promise<OrphanSubmissionRow[]> {
+async function _listAttestationWithoutReport(): Promise<OrphanSubmissionRow[]> {
   const rows = await prisma.attestationSubmission.findMany({
     where: {
-      candidateFolderKey: null,
-      attestationReport: { equals: Prisma.DbNull },
+      OR: [{ attestationReport: { equals: Prisma.DbNull } }, { candidateFolderKey: null }],
     },
     orderBy: { createdAt: "desc" },
     take: LIMIT_PER_KIND,
@@ -310,11 +330,13 @@ async function _listAttestationOrphans(): Promise<OrphanSubmissionRow[]> {
       firstName: true,
       lastName: true,
       accessInviteCode: true,
+      candidateFolderKey: true,
       answers: true,
       attestationReport: true,
     },
   });
   return rows
+    .filter((row) => _jsonKeyCount(row.answers) > 0 && !_hasJsonReport(row.attestationReport))
     .map((row) =>
       _toRow({
         kind: "attestation",
@@ -324,18 +346,16 @@ async function _listAttestationOrphans(): Promise<OrphanSubmissionRow[]> {
         firstName: row.firstName,
         lastName: row.lastName,
         accessInviteCode: row.accessInviteCode,
+        candidateFolderKey: row.candidateFolderKey,
         answers: row.answers,
-        hasReport: row.attestationReport !== null,
       })
-    )
-    .filter((row) => row.answerKeyCount > 0);
+    );
 }
 
-async function _listProfOrphans(): Promise<OrphanSubmissionRow[]> {
+async function _listProfWithoutReport(): Promise<OrphanSubmissionRow[]> {
   const rows = await prisma.profSbEducationSubmission.findMany({
     where: {
-      candidateFolderKey: null,
-      profReport: { equals: Prisma.DbNull },
+      OR: [{ profReport: { equals: Prisma.DbNull } }, { candidateFolderKey: null }],
     },
     orderBy: { createdAt: "desc" },
     take: LIMIT_PER_KIND,
@@ -345,11 +365,13 @@ async function _listProfOrphans(): Promise<OrphanSubmissionRow[]> {
       firstName: true,
       lastName: true,
       accessInviteCode: true,
+      candidateFolderKey: true,
       answers: true,
       profReport: true,
     },
   });
   return rows
+    .filter((row) => _jsonKeyCount(row.answers) > 0 && !_hasJsonReport(row.profReport))
     .map((row) =>
       _toRow({
         kind: "prof_sb_education",
@@ -359,23 +381,127 @@ async function _listProfOrphans(): Promise<OrphanSubmissionRow[]> {
         firstName: row.firstName,
         lastName: row.lastName,
         accessInviteCode: row.accessInviteCode,
+        candidateFolderKey: row.candidateFolderKey,
         answers: row.answers,
-        hasReport: row.profReport !== null,
       })
-    )
-    .filter((row) => row.answerKeyCount > 0);
+    );
+}
+
+/**
+ * Коды «Пройден» без сохранённых ответов (частый фантом в приглашениях).
+ */
+async function _listUsedInvitesWithoutAnswers(): Promise<OrphanSubmissionRow[]> {
+  const invites = await prisma.accessInvite.findMany({
+    where: { usedAt: { not: null } },
+    orderBy: { usedAt: "desc" },
+    take: 400,
+    select: {
+      code: true,
+      testKind: true,
+      usedAt: true,
+      candidateFolderKey: true,
+      candidateLastName: true,
+      candidateFirstName: true,
+      candidateMiddleName: true,
+    },
+  });
+
+  const relevant = invites.filter((invite) => _isStandaloneOrAuditInvite(invite.testKind));
+  const codes = relevant.map((invite) => invite.code);
+  const codesWithAnswers = await _codesThatHaveAnswers(codes);
+
+  const out: OrphanSubmissionRow[] = [];
+  for (const invite of relevant) {
+    if (codesWithAnswers.has(invite.code)) {
+      continue;
+    }
+    const name = [invite.candidateLastName, invite.candidateFirstName, invite.candidateMiddleName]
+      .filter(Boolean)
+      .join(" ")
+      .trim();
+    out.push({
+      kind: "invite_used_empty",
+      kindLabel: `${_inviteKindLabel(invite.testKind)} · код без ответов`,
+      sessionId: `invite:${invite.code}`,
+      personName: name || "—",
+      createdAt: (invite.usedAt ?? new Date()).toISOString(),
+      accessInviteCode: invite.code,
+      candidateFolderKey: invite.candidateFolderKey,
+      answerKeyCount: 0,
+      hasReport: false,
+      unbound: invite.candidateFolderKey === null,
+    });
+  }
+  return out;
+}
+
+async function _codesThatHaveAnswers(codes: ReadonlyArray<string>): Promise<Set<string>> {
+  if (codes.length === 0) {
+    return new Set();
+  }
+  const [audit, specialist, burnout, attestation, prof] = await Promise.all([
+    prisma.auditSubmission.findMany({
+      where: { accessInviteCode: { in: [...codes] } },
+      select: { accessInviteCode: true, answers: true },
+    }),
+    prisma.specialistScreeningSubmission.findMany({
+      where: { accessInviteCode: { in: [...codes] } },
+      select: { accessInviteCode: true, answers: true },
+    }),
+    prisma.burnoutSubmission.findMany({
+      where: { accessInviteCode: { in: [...codes] } },
+      select: { accessInviteCode: true, answers: true },
+    }),
+    prisma.attestationSubmission.findMany({
+      where: { accessInviteCode: { in: [...codes] } },
+      select: { accessInviteCode: true, answers: true },
+    }),
+    prisma.profSbEducationSubmission.findMany({
+      where: { accessInviteCode: { in: [...codes] } },
+      select: { accessInviteCode: true, answers: true },
+    }),
+  ]);
+
+  const found = new Set<string>();
+  for (const row of [...audit, ...specialist, ...burnout, ...attestation, ...prof]) {
+    if (!row.accessInviteCode || _jsonKeyCount(row.answers) === 0) {
+      continue;
+    }
+    found.add(row.accessInviteCode);
+  }
+  return found;
+}
+
+function _isStandaloneOrAuditInvite(testKind: string): boolean {
+  return (
+    isAuditAccessTestKind(testKind) ||
+    isSpecialistScreeningTestKind(testKind) ||
+    isBurnoutTestKind(testKind) ||
+    isAttestationTestKind(testKind) ||
+    isProfSbEducationTestKind(testKind)
+  );
+}
+
+function _inviteKindLabel(testKind: string): string {
+  if (isAuditAccessTestKind(testKind)) {
+    return ADMIN_EMPLOYEE_ASSESSMENT_LABEL;
+  }
+  if (testKind in TEST_KIND_LABELS) {
+    return TEST_KIND_LABELS[testKind as TestKind];
+  }
+  return testKind;
 }
 
 function _toRow(input: {
-  kind: OrphanSubmissionKind;
+  kind: Exclude<OrphanSubmissionKind, "invite_used_empty">;
   kindLabel: string;
   sessionId: string;
   createdAt: Date;
   firstName: string;
   lastName: string;
   accessInviteCode: string | null;
+  candidateFolderKey: string | null;
   answers: unknown;
-  hasReport: boolean;
 }): OrphanSubmissionRow {
   return {
     kind: input.kind,
@@ -384,9 +510,15 @@ function _toRow(input: {
     personName: `${input.lastName} ${input.firstName}`.trim(),
     createdAt: input.createdAt.toISOString(),
     accessInviteCode: input.accessInviteCode,
+    candidateFolderKey: input.candidateFolderKey,
     answerKeyCount: _jsonKeyCount(input.answers),
-    hasReport: input.hasReport,
+    hasReport: false,
+    unbound: input.candidateFolderKey === null,
   };
+}
+
+function _hasJsonReport(value: unknown): boolean {
+  return value !== null && value !== undefined;
 }
 
 function _jsonKeyCount(value: unknown): number {
