@@ -9,6 +9,7 @@ import { useProfSbEducationAccessReady } from "@/hooks/useProfSbEducationAccessG
 import { ensureBatteryProfSbRouteCookie } from "@/lib/ensureBatteryProfSbRouteCookie";
 import { BATTERY_PROF_SB_ROUTE } from "@/lib/audit/batteryStepMarkers";
 import { setScreeningMaxStepCookie } from "@/lib/screeningProgressCookie";
+import { createEmptyStep4Data } from "@/lib/step4/step4Types";
 import { useProfSbEducationFormStore } from "@/store/useProfSbEducationFormStore";
 import { useFormStore } from "@/store/useFormStore";
 import { prefillStep4PersonalFromAuditNames } from "@/lib/step4/prefillStep4FromAudit";
@@ -26,13 +27,22 @@ export function ProfSbEducationPlaceholderTest(): ReactElement {
   );
   const step4Data = useFormStore((s) => s.step4Data);
   const setStep4Data = useFormStore((s) => s.setStep4Data);
+  const step4OwnerCode = useFormStore((s) => s.step4OwnerCode);
+  const setStep4OwnerCode = useFormStore((s) => s.setStep4OwnerCode);
+  const validatedAccessCode = useFormStore((s) => s.validatedAccessCode);
 
   useEffect(() => {
     if (!accessReady) {
       return;
     }
     beginProfSbEducationSession();
-    const prefilled = prefillStep4PersonalFromAuditNames(step4Data, firstName, lastName);
+    const code = (validatedAccessCode ?? "").trim();
+    let base = step4Data;
+    if (code.length > 0 && step4OwnerCode !== code) {
+      base = createEmptyStep4Data();
+      setStep4OwnerCode(code);
+    }
+    const prefilled = prefillStep4PersonalFromAuditNames(base, firstName, lastName);
     if (prefilled !== step4Data) {
       setStep4Data(prefilled);
     }
@@ -46,7 +56,10 @@ export function ProfSbEducationPlaceholderTest(): ReactElement {
     lastName,
     router,
     setStep4Data,
+    setStep4OwnerCode,
     step4Data,
+    step4OwnerCode,
+    validatedAccessCode,
   ]);
 
   return (

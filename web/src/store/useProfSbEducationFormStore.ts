@@ -13,6 +13,7 @@ import { clientSessionRef, screeningClientLog } from "@/lib/logging/screeningCli
 import { generateSessionId } from "@/lib/sessionId";
 import { getFormPersistStateStorage } from "@/store/formPersistStorage";
 import { queueProfSbEducationAnswersSync } from "@/lib/profSbEducation/syncProfSbEducationAnswersClient";
+import { createEmptyStep4Data } from "@/lib/step4/step4Types";
 import { useFormStore } from "@/store/useFormStore";
 import { isStep4Complete } from "@/lib/validation/stepCompletion";
 
@@ -163,6 +164,8 @@ export const useProfSbEducationFormStore = create<ProfSbEducationFormStore>()(
       },
 
       leaveProfSbEducationSession: () => {
+        useFormStore.getState().setStep4Data(createEmptyStep4Data());
+        useFormStore.getState().setStep4OwnerCode(null);
         set({
           sessionId: null,
           personalDataConsent: false,
@@ -175,6 +178,8 @@ export const useProfSbEducationFormStore = create<ProfSbEducationFormStore>()(
       },
 
       resetProfSbEducationAfterFinish: () => {
+        useFormStore.getState().setStep4Data(createEmptyStep4Data());
+        useFormStore.getState().setStep4OwnerCode(null);
         set({
           sessionId: null,
           firstName: "",

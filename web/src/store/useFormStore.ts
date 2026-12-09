@@ -127,6 +127,9 @@ type FormStore = {
   patchStep2Answer: (questionId: string, value: string | ReadonlyArray<string>) => void;
   setStep3Data: (data: Step3Data) => void;
   setStep4Data: (data: Step4Data) => void;
+  /** Код приглашения, под которым заполнялась анкета step4. */
+  step4OwnerCode: string | null;
+  setStep4OwnerCode: (code: string | null) => void;
 
   /** Удаляет ответы анкеты из памяти и persisted state (после успешной отправки). */
   clearSensitiveFormData: () => void;
@@ -183,13 +186,14 @@ function defaultStep4Data(): Step4Data {
 
 function resetStepAnswers(): Pick<
   FormStore,
-  "step1Data" | "step2Data" | "step3Data" | "step4Data"
+  "step1Data" | "step2Data" | "step3Data" | "step4Data" | "step4OwnerCode"
 > {
   return {
     step1Data: { ...defaultStep1Data },
     step2Data: { ...defaultStep2Data },
     step3Data: { ...defaultStep3Data },
     step4Data: defaultStep4Data(),
+    step4OwnerCode: null,
   };
 }
 
@@ -205,6 +209,7 @@ export const useFormStore = create<FormStore>()(
       step2Data: defaultStep2Data,
       step3Data: defaultStep3Data,
       step4Data: defaultStep4Data(),
+      step4OwnerCode: null,
 
       validatedAccessCode: null,
       activeTestKind: null,
@@ -275,6 +280,8 @@ export const useFormStore = create<FormStore>()(
         });
       },
 
+      setStep4OwnerCode: (code) => set({ step4OwnerCode: code }),
+
       setValidatedAccess: (code, testKind, options) => {
         const avDisabled = options?.avProctorDisabled === true;
         if (avDisabled) {
@@ -300,6 +307,8 @@ export const useFormStore = create<FormStore>()(
           accessInviteSettingsSynced: true,
           inviteCandidateFirstName: null,
           inviteCandidateLastName: null,
+          step4Data: defaultStep4Data(),
+          step4OwnerCode: null,
         }),
 
       setProctorMediaGranted: (granted) => set({ proctorMediaGranted: granted }),
@@ -452,6 +461,7 @@ export const useFormStore = create<FormStore>()(
           step2Data: state.step2Data,
           step3Data: state.step3Data,
           step4Data: state.step4Data,
+        step4OwnerCode: state.step4OwnerCode,
         };
 
         screeningClientLog("submit_fetch_start", {

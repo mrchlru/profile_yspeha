@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { step4DataSchema } from "@/lib/validation/submitPayloadSchema";
+import { TEXT_LIMIT_AUDIT_FREE } from "@/lib/validation/textLimits";
 
 /**
  * Схема payload для `POST /api/audit/submit`.
@@ -17,9 +18,9 @@ import { step4DataSchema } from "@/lib/validation/submitPayloadSchema";
 
 /** Один ответ: строка/число/массив строк/null (см. AuditAnswerEntry). */
 export const auditAnswerEntrySchema = z.union([
-  z.string().max(2000),
+  z.string().max(TEXT_LIMIT_AUDIT_FREE),
   z.number().finite(),
-  z.array(z.string().max(2000)).max(200),
+  z.array(z.string().max(TEXT_LIMIT_AUDIT_FREE)).max(200),
   z.null(),
 ]);
 

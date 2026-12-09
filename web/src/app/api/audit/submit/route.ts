@@ -21,6 +21,8 @@ import { assertAuditSessionWritable } from "@/lib/audit/assertAuditSessionWritab
 import { mergeAuditSubmitAnswers } from "@/lib/audit/mergeAuditSubmitAnswers";
 import { resolveStep4DataForAuditSubmit } from "@/lib/audit/resolveStep4DataForAuditSubmit";
 import { runAuditSubmitReportPipeline } from "@/lib/audit/runAuditSubmitReportPipeline";
+import { enqueueReportJob } from "@/lib/reportJobs/enqueueReportJob";
+import { tryClaimAuditReportStart } from "@/lib/reportJobs/processReportJobs";
 import type { Step4Data } from "@/lib/step4/step4Types";
 import { auditSubmitBodySchema } from "@/lib/validation/auditSubmitSchema";
 
@@ -108,6 +110,10 @@ export async function POST(
       { error: writeGuard.error, code: writeGuard.code },
       { status: 409 }
     );
+  }
+  if (writeGuard.ok && writeGuard.alreadyCompleted === true) {
+    screeningServerLog("audit_submit", "already_completed_idempotent", { sessionRef });
+    return NextResponse.json({ ok: true, alreadyCompleted: true });
   }
 
   const existingRow = await prisma.auditSubmission.findUnique({
@@ -197,26 +203,43 @@ export async function POST(
 
   const submitTestKind = await _resolveSubmitTestKind(payload.accessCode, invite);
 
-  if (isProctorTestKind(submitTestKind)) {
-    try {
-      await finalizeProctorSessionIfNeeded(payload.sessionId, submitTestKind);
-    } catch (err) {
-      screeningServerLog("audit_submit", "proctor_finalize_failed", {
-        sessionRef,
-        errorName: err instanceof Error ? err.name : "unknown",
-      });
-    }
+  try {
+    await enqueueReportJob({ kind: "audit", sessionId: payload.sessionId });
+  } catch (err) {
+    screeningServerLog("audit_submit", "report_job_enqueue_failed", {
+      sessionRef,
+      errorName: err instanceof Error ? err.name : "unknown",
+    });
   }
 
-  void runAuditSubmitReportPipeline({
-    payload: pipelinePayload,
-    sessionRef,
-    assessee,
-    invite,
-    consentAt,
-    submitTestKind,
-    pipelineStartedAt: startedAt,
-  }).catch((err) => {
+  void (async () => {
+    if (isProctorTestKind(submitTestKind)) {
+      try {
+        await finalizeProctorSessionIfNeeded(payload.sessionId, submitTestKind);
+      } catch (err) {
+        screeningServerLog("audit_submit", "proctor_finalize_failed", {
+          sessionRef,
+          errorName: err instanceof Error ? err.name : "unknown",
+        });
+      }
+    }
+    const claimed = await tryClaimAuditReportStart(payload.sessionId);
+    if (!claimed) {
+      screeningServerLog("audit_submit", "report_pipeline_skipped_already_claimed", {
+        sessionRef,
+      });
+      return;
+    }
+    await runAuditSubmitReportPipeline({
+      payload: pipelinePayload,
+      sessionRef,
+      assessee,
+      invite,
+      consentAt,
+      submitTestKind,
+      pipelineStartedAt: startedAt,
+    });
+  })().catch((err) => {
     screeningServerLog("audit_submit", "background_pipeline_failed", {
       sessionRef,
       errorName: err instanceof Error ? err.name : "unknown",

@@ -16,6 +16,12 @@ import {
   STEP4_MAX_SOCIAL_MEDIA,
   STEP4_MAX_SPECIAL_EXPERIENCE,
 } from "@/lib/step4/step4Types";
+import {
+  TEXT_LIMIT_KOT,
+  TEXT_LIMIT_LONG,
+  TEXT_LIMIT_MEDIUM,
+  TEXT_LIMIT_SHORT,
+} from "@/lib/validation/textLimits";
 
 const likertAnswerSchema = z.enum([
   "fully_agree",
@@ -26,7 +32,7 @@ const likertAnswerSchema = z.enum([
 ]);
 
 /** Допускаем пустую строку для заданий, не успевших до истечения 20 минут КОТ. */
-const kotAnswerStringSchema = z.string().max(4000);
+const kotAnswerStringSchema = z.string().max(TEXT_LIMIT_KOT);
 
 /** Шаг 1 — официальный КОТ (50 заданий): строковый ответ с бланка. */
 export const step1DataSchema = z
@@ -81,9 +87,9 @@ export const step3DataSchema = z
   })
   .strict();
 
-const shortText = z.string().max(200).default("");
-const mediumText = z.string().max(500).default("");
-const longText = z.string().max(2000).default("");
+const shortText = z.string().max(TEXT_LIMIT_SHORT).default("");
+const mediumText = z.string().max(TEXT_LIMIT_MEDIUM).default("");
+const longText = z.string().max(TEXT_LIMIT_LONG).default("");
 const ynEmpty = z.enum(["", "yes", "no"]).default("");
 const genderEmpty = z.enum(["", "male", "female"]).default("");
 

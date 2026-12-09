@@ -27,6 +27,7 @@ import { awaitStepTransitionClientSync } from "@/lib/sync/flushClientSync";
 import {
   getBatterySequenceStepProgress,
 } from "@/lib/audit/auditBatteries";
+import { createEmptyStep4Data } from "@/lib/step4/step4Types";
 import { prefillStep4PersonalFromAuditNames } from "@/lib/step4/prefillStep4FromAudit";
 import { useStep4PageAccessReady } from "@/hooks/useStep4PageAccess";
 import { useTuBatteryProfSbMode } from "@/hooks/useTuBatteryProfSbMode";
@@ -305,6 +306,9 @@ export default function Step4Page(): React.ReactElement {
   const step3Data = useFormStore((s) => s.step3Data);
   const step4Data = useFormStore((s) => s.step4Data);
   const setStep4Data = useFormStore((s) => s.setStep4Data);
+  const step4OwnerCode = useFormStore((s) => s.step4OwnerCode);
+  const setStep4OwnerCode = useFormStore((s) => s.setStep4OwnerCode);
+  const formValidatedAccessCode = useFormStore((s) => s.validatedAccessCode);
   const [stepSaveError, setStepSaveError] = useState<string | null>(null);
   const [stepSaveInFlight, setStepSaveInFlight] = useState(false);
   const [step4HighlightSectionId, setStep4HighlightSectionId] =
@@ -377,8 +381,14 @@ export default function Step4Page(): React.ReactElement {
       return;
     }
     beginProfSbEducationSession();
+    const code = (formValidatedAccessCode ?? "").trim();
+    let base = step4Data;
+    if (code.length > 0 && step4OwnerCode !== code) {
+      base = createEmptyStep4Data();
+      setStep4OwnerCode(code);
+    }
     const prefilled = prefillStep4PersonalFromAuditNames(
-      step4Data,
+      base,
       profFirstName,
       profLastName
     );
@@ -388,11 +398,14 @@ export default function Step4Page(): React.ReactElement {
   }, [
     accessReady,
     beginProfSbEducationSession,
+    formValidatedAccessCode,
     profFirstName,
     profLastName,
     setStep4Data,
+    setStep4OwnerCode,
     standaloneProfMode,
     step4Data,
+    step4OwnerCode,
   ]);
 
   useEffect(() => {

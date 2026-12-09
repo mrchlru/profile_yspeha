@@ -2,10 +2,6 @@
 
 import React, { useEffect, useState } from "react";
 
-import {
-  getSyncOutboxPendingCount,
-  subscribeSyncOutbox,
-} from "@/lib/sync/syncOutbox";
 import { useProctorUiActive } from "@/hooks/useProctorUiActive";
 
 type ConnectionQuality = "stable" | "unstable" | "offline";
@@ -37,19 +33,14 @@ function WifiIcon({ className }: { className: string }): React.ReactElement {
 }
 
 /**
- * Компактный индикатор качества связи и очереди sync (скрининг / батарея).
+ * Компактный индикатор качества связи (navigator.onLine + /api/ping).
  */
 export function ConnectionStatusPill({
   layout = "header",
 }: ConnectionStatusPillProps): React.ReactElement | null {
   const [quality, setQuality] = useState<ConnectionQuality>("stable");
-  const [pending, setPending] = useState(0);
   const [showVpnHint, setShowVpnHint] = useState(false);
   const proctorBannerActive = useProctorUiActive();
-
-  useEffect(() => {
-    return subscribeSyncOutbox(setPending);
-  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -85,21 +76,29 @@ export function ConnectionStatusPill({
     void probe();
     const id = window.setInterval(() => void probe(), 12_000);
     window.addEventListener("online", probe);
+    window.addEventListener("offline", probe);
     return () => {
       cancelled = true;
       window.clearInterval(id);
       window.removeEventListener("online", probe);
+      window.removeEventListener("offline", probe);
     };
   }, []);
 
   useEffect(() => {
-    setShowVpnHint(
-      (quality === "unstable" || quality === "offline") &&
-        (pending > 0 || getSyncOutboxPendingCount() > 0)
-    );
-  }, [quality, pending]);
+    setShowVpnHint(quality === "unstable" || quality === "offline");
+  }, [quality]);
 
-  const unstable = quality === "unstable" || quality === "offline" || pending > 0;
+  // Однократно убираем ключ мёртвого outbox из localStorage.
+  useEffect(() => {
+    try {
+      window.localStorage.removeItem("screening_sync_outbox_v1");
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  const unstable = quality === "unstable" || quality === "offline";
 
   const positionClass =
     layout === "fixed"
@@ -124,7 +123,7 @@ export function ConnectionStatusPill({
         <WifiIcon className={unstable ? "shrink-0 text-red-600" : "shrink-0 text-emerald-600"} />
         <span className="text-right">
           {quality === "offline"
-            ? "Нет сети. Ответы в очереди."
+            ? "Нет сети. Сохранение на сервер недоступно."
             : unstable
               ? "Интернет нестабилен. Ответы могут не сохраниться."
               : "Интернет-соединение стабильно."}

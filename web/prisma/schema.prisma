@@ -111,10 +111,35 @@ model AuditSubmission {
   /** Код приглашения, с которым создана/ведётся эта сессия аудита. */
   accessInviteCode String? @map("access_invite_code")
 
+  /** Момент старта фоновой генерации отчёта (защита от двойного пайплайна). */
+  reportStartedAt DateTime? @map("report_started_at")
+
   @@index([assesseeKey, createdAt], map: "audit_submission_assessee_idx")
   @@index([candidateFolderKey], map: "audit_submission_candidate_folder_idx")
   @@index([accessInviteCode], map: "audit_submission_access_invite_code_idx")
   @@map("audit_submission")
+}
+
+/**
+ * Очередь генерации отчётов (П2): переживает рестарт процесса.
+ */
+model ReportJob {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  kind      String @map("kind")
+  sessionId String @map("session_id")
+  payload   Json?  @map("payload")
+  status    String @default("pending") @map("status")
+  attempts  Int    @default(0) @map("attempts")
+  lastError String? @map("last_error")
+  runAfter  DateTime @default(now()) @map("run_after")
+  lockedAt  DateTime? @map("locked_at")
+
+  @@unique([kind, sessionId], map: "report_job_kind_session_uidx")
+  @@index([status, runAfter], map: "report_job_status_run_after_idx")
+  @@map("report_job")
 }
 
 /**

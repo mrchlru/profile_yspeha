@@ -8,6 +8,8 @@ import { isBurnoutTestKind } from "@/lib/access/testKinds";
 import { screeningServerLog, zodIssuesForLog } from "@/lib/logging/screeningServerLog";
 import { shortSessionRef } from "@/lib/logging/screeningSessionRef";
 import { prisma } from "@/lib/prisma";
+import { assertSessionWritable } from "@/lib/submission/assertSessionWritable";
+import { withLockedSubmission } from "@/lib/submission/withLockedSubmission";
 import { burnoutSyncAnswersBodySchema } from "@/lib/validation/burnoutSyncAnswersSchema";
 
 export const dynamic = "force-dynamic";
@@ -52,20 +54,17 @@ export async function POST(
     return NextResponse.json({ error: "Некорректные данные" }, { status: 400 });
   }
 
-  const existing = await prisma.burnoutSubmission.findUnique({
-    where: { sessionId: payload.sessionId },
-    select: { answers: true },
+  const writeGuard = await assertSessionWritable({
+    kind: "burnout",
+    sessionId: payload.sessionId,
+    accessCode: payload.accessCode,
   });
-
-  const mergedAnswers =
-    existing !== null &&
-    existing.answers !== null &&
-    typeof existing.answers === "object"
-      ? {
-          ...(existing.answers as Record<string, number | null>),
-          ...payload.answers,
-        }
-      : payload.answers;
+  if (!writeGuard.ok) {
+    return NextResponse.json(
+      { error: writeGuard.error, code: writeGuard.code },
+      { status: 409 }
+    );
+  }
 
   const consentAt = payload.consentRecordedAt ? new Date(payload.consentRecordedAt) : undefined;
   const accessInviteCode = normalizeAccessCode(payload.accessCode);
@@ -76,32 +75,52 @@ export async function POST(
   const candidateFolderKey = inviteMeta?.candidateFolderKey ?? null;
 
   try {
-    await prisma.burnoutSubmission.upsert({
-      where: { sessionId: payload.sessionId },
-      create: {
-        sessionId: payload.sessionId,
-        assesseeKey: assessee.key,
-        assesseeKeyVer: assessee.version,
-        firstName: assessee.firstNameDisplay,
-        lastName: assessee.lastNameDisplay,
-        personalDataConsent: payload.personalDataConsent ?? false,
-        consentRecordedAt: consentAt ?? new Date(),
-        answers: mergedAnswers as Prisma.InputJsonValue,
-        accessInviteCode,
-        candidateFolderKey,
-      },
-      update: {
-        assesseeKey: assessee.key,
-        assesseeKeyVer: assessee.version,
-        firstName: assessee.firstNameDisplay,
-        lastName: assessee.lastNameDisplay,
-        ...(payload.personalDataConsent !== undefined
-          ? { personalDataConsent: payload.personalDataConsent }
-          : {}),
-        ...(consentAt !== undefined ? { consentRecordedAt: consentAt } : {}),
-        answers: mergedAnswers as Prisma.InputJsonValue,
-        accessInviteCode,
-        ...(candidateFolderKey !== null ? { candidateFolderKey } : {}),
+    await withLockedSubmission({
+      table: "burnout_submission",
+      sessionId: payload.sessionId,
+      run: async (tx, existing) => {
+        const mergedAnswers =
+          existing !== null &&
+          existing.answers !== null &&
+          typeof existing.answers === "object"
+            ? {
+                ...(existing.answers as Record<string, number | null>),
+                ...payload.answers,
+              }
+            : payload.answers;
+        if (existing === null) {
+          await tx.burnoutSubmission.create({
+            data: {
+              sessionId: payload.sessionId,
+              assesseeKey: assessee.key,
+              assesseeKeyVer: assessee.version,
+              firstName: assessee.firstNameDisplay,
+              lastName: assessee.lastNameDisplay,
+              personalDataConsent: payload.personalDataConsent ?? false,
+              consentRecordedAt: consentAt ?? new Date(),
+              answers: mergedAnswers as Prisma.InputJsonValue,
+              accessInviteCode,
+              candidateFolderKey,
+            },
+          });
+        } else {
+          await tx.burnoutSubmission.update({
+            where: { sessionId: payload.sessionId },
+            data: {
+              assesseeKey: assessee.key,
+              assesseeKeyVer: assessee.version,
+              firstName: assessee.firstNameDisplay,
+              lastName: assessee.lastNameDisplay,
+              ...(payload.personalDataConsent !== undefined
+                ? { personalDataConsent: payload.personalDataConsent }
+                : {}),
+              ...(consentAt !== undefined ? { consentRecordedAt: consentAt } : {}),
+              answers: mergedAnswers as Prisma.InputJsonValue,
+              accessInviteCode,
+              ...(candidateFolderKey !== null ? { candidateFolderKey } : {}),
+            },
+          });
+        }
       },
     });
     screeningServerLog("burnout_sync", "answers_saved", { sessionRef });

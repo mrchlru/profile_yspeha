@@ -2,14 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@/generated/prisma/client";
 
 import { buildAuditAssesseeKey } from "@/lib/audit/auditAssesseeKey";
-import { assertAuditSessionWritable } from "@/lib/audit/assertAuditSessionWritable";
+import { assertSessionWritable } from "@/lib/submission/assertSessionWritable";
+import { withLockedSubmission } from "@/lib/submission/withLockedSubmission";
 import { checkAccessInviteForStartedAudit } from "@/lib/access/findActiveInvite";
 import { normalizeAccessCode } from "@/lib/access/accessCode";
 import { markAccessCodeStarted } from "@/lib/access/markAccessCodeStarted";
 import { isAuditAccessTestKind } from "@/lib/access/testKinds";
 import { screeningServerLog, zodIssuesForLog } from "@/lib/logging/screeningServerLog";
 import { shortSessionRef } from "@/lib/logging/screeningSessionRef";
-import { prisma } from "@/lib/prisma";
 import { auditSyncAnswersBodySchema } from "@/lib/validation/auditSyncAnswersSchema";
 
 export const dynamic = "force-dynamic";
@@ -59,7 +59,8 @@ export async function POST(
     return NextResponse.json({ error: "Некорректные данные" }, { status: 400 });
   }
 
-  const writeGuard = await assertAuditSessionWritable({
+  const writeGuard = await assertSessionWritable({
+    kind: "audit",
     sessionId: payload.sessionId,
     accessCode: payload.accessCode,
   });
@@ -74,51 +75,55 @@ export async function POST(
     );
   }
 
-  const existing = await prisma.auditSubmission.findUnique({
-    where: { sessionId: payload.sessionId },
-    select: { answers: true },
-  });
-
-  const priorAnswers =
-    existing !== null &&
-    existing.answers !== null &&
-    typeof existing.answers === "object"
-      ? (existing.answers as Record<string, Record<string, unknown>>)
-      : {};
-
-  const mergedAnswers = {
-    ...priorAnswers,
-    [String(payload.stepIndex)]: payload.stepAnswers,
-  };
-
   const consentAt = payload.consentRecordedAt ? new Date(payload.consentRecordedAt) : undefined;
   const accessInviteCode = normalizeAccessCode(payload.accessCode);
 
   try {
-    await prisma.auditSubmission.upsert({
-      where: { sessionId: payload.sessionId },
-      create: {
-        sessionId: payload.sessionId,
-        assesseeKey: assessee.key,
-        assesseeKeyVer: assessee.version,
-        firstName: assessee.firstNameDisplay,
-        lastName: assessee.lastNameDisplay,
-        personalDataConsent: payload.personalDataConsent ?? false,
-        consentRecordedAt: consentAt ?? new Date(),
-        answers: mergedAnswers as Prisma.InputJsonValue,
-        accessInviteCode,
-      },
-      update: {
-        assesseeKey: assessee.key,
-        assesseeKeyVer: assessee.version,
-        firstName: assessee.firstNameDisplay,
-        lastName: assessee.lastNameDisplay,
-        ...(payload.personalDataConsent !== undefined
-          ? { personalDataConsent: payload.personalDataConsent }
-          : {}),
-        ...(consentAt !== undefined ? { consentRecordedAt: consentAt } : {}),
-        answers: mergedAnswers as Prisma.InputJsonValue,
-        accessInviteCode,
+    await withLockedSubmission({
+      table: "audit_submission",
+      sessionId: payload.sessionId,
+      run: async (tx, existing) => {
+        const priorAnswers =
+          existing !== null &&
+          existing.answers !== null &&
+          typeof existing.answers === "object"
+            ? (existing.answers as Record<string, Record<string, unknown>>)
+            : {};
+        const mergedAnswers = {
+          ...priorAnswers,
+          [String(payload.stepIndex)]: payload.stepAnswers,
+        };
+        if (existing === null) {
+          await tx.auditSubmission.create({
+            data: {
+              sessionId: payload.sessionId,
+              assesseeKey: assessee.key,
+              assesseeKeyVer: assessee.version,
+              firstName: assessee.firstNameDisplay,
+              lastName: assessee.lastNameDisplay,
+              personalDataConsent: payload.personalDataConsent ?? false,
+              consentRecordedAt: consentAt ?? new Date(),
+              answers: mergedAnswers as Prisma.InputJsonValue,
+              accessInviteCode,
+            },
+          });
+        } else {
+          await tx.auditSubmission.update({
+            where: { sessionId: payload.sessionId },
+            data: {
+              assesseeKey: assessee.key,
+              assesseeKeyVer: assessee.version,
+              firstName: assessee.firstNameDisplay,
+              lastName: assessee.lastNameDisplay,
+              ...(payload.personalDataConsent !== undefined
+                ? { personalDataConsent: payload.personalDataConsent }
+                : {}),
+              ...(consentAt !== undefined ? { consentRecordedAt: consentAt } : {}),
+              answers: mergedAnswers as Prisma.InputJsonValue,
+              accessInviteCode,
+            },
+          });
+        }
       },
     });
     screeningServerLog("audit_sync", "step_saved", {

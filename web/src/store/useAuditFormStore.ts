@@ -215,6 +215,8 @@ export const useAuditFormStore = create<AuditFormStore>()(
           devTextReport: null,
           devEmailSent: null,
         });
+        useFormStore.getState().setStep4Data(createEmptyStep4Data());
+        useFormStore.getState().setStep4OwnerCode(null);
         if (isBatteryWithProfSbId(battery?.id)) {
           setScreeningMaxStepCookie(4);
         }
@@ -763,7 +765,9 @@ export const useAuditFormStore = create<AuditFormStore>()(
         });
       },
 
-      leaveAuditSession: () =>
+      leaveAuditSession: () => {
+        useFormStore.getState().setStep4Data(createEmptyStep4Data());
+        useFormStore.getState().setStep4OwnerCode(null);
         set({
           sessionId: null,
           maxUnlockedStep: 0,
@@ -784,7 +788,8 @@ export const useAuditFormStore = create<AuditFormStore>()(
           devEmailSent: null,
           odIdentityQuestionnaire: null,
           odIdentityCheckShownStepIndexes: [],
-        }),
+        });
+      },
 
       setOdIdentityQuestionnaire: (questionnaire) =>
         set({ odIdentityQuestionnaire: questionnaire }),
@@ -807,7 +812,9 @@ export const useAuditFormStore = create<AuditFormStore>()(
         });
       },
 
-      resetAuditAfterFinish: () =>
+      resetAuditAfterFinish: () => {
+        useFormStore.getState().setStep4Data(createEmptyStep4Data());
+        useFormStore.getState().setStep4OwnerCode(null);
         set({
           sessionId: null,
           maxUnlockedStep: 0,
@@ -828,7 +835,8 @@ export const useAuditFormStore = create<AuditFormStore>()(
           devEmailSent: null,
           odIdentityQuestionnaire: null,
           odIdentityCheckShownStepIndexes: [],
-        }),
+        });
+      },
     }),
     {
       name: "audit-form-v5-od-identity",
