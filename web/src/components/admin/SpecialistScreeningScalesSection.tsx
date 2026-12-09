@@ -59,9 +59,10 @@ export function SpecialistScreeningScalesSection({
       </p>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-start">
-        <div className="flex min-h-[320px] w-full flex-col rounded-2xl border border-black/8 bg-white/75 px-3 pb-5 pt-4">
-          <div className="min-h-0 w-full flex-1" style={{ height: 248 }}>
-            <ResponsiveContainer width="100%" height="100%">
+        <div className="w-full rounded-2xl border border-black/8 bg-white/75 px-3 pb-5 pt-4">
+          {/* Фиксированная высота: ResponsiveContainer в flex часто даёт 0×0 и пустой SVG. */}
+          <div className="h-[248px] w-full min-w-0">
+            <ResponsiveContainer width="100%" height={248} minWidth={0}>
               <BarChart
                 data={chartData}
                 layout="vertical"
@@ -89,7 +90,7 @@ export function SpecialistScreeningScalesSection({
                   tickLine={false}
                 />
                 <Tooltip content={<ScaleTooltip />} />
-                <Bar dataKey="percent" radius={[0, 8, 8, 0]} maxBarSize={28} isAnimationActive>
+                <Bar dataKey="percent" radius={[0, 8, 8, 0]} maxBarSize={28} isAnimationActive={false}>
                   {chartData.map((entry) => (
                     <Cell key={entry.name} fill={entry.fill} />
                   ))}
