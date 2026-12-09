@@ -12,6 +12,7 @@ import { AdminSettingsSheet } from "@/components/admin/AdminSettingsSheet";
 import { DataMigrationPanel } from "@/components/admin/DataMigrationPanel";
 import { HrdSettingsForm } from "@/components/admin/HrdSettingsForm";
 import { NotificationSettingsForm } from "@/components/admin/NotificationSettingsForm";
+import { OrphanSubmissionsPanel } from "@/components/admin/OrphanSubmissionsPanel";
 import { RegenerateManagerBriefPanel } from "@/components/admin/RegenerateManagerBriefPanel";
 import { RegenerateReportsPanel } from "@/components/admin/RegenerateReportsPanel";
 import { RegenerateScreeningAiPanel } from "@/components/admin/RegenerateScreeningAiPanel";
@@ -29,6 +30,7 @@ type SheetId =
   | "openai"
   | "google"
   | "migration"
+  | "orphans"
   | "regen-screening"
   | "regen-brief"
   | "regen-reports"
@@ -206,6 +208,11 @@ export function AdminSettingsAccessTab(): React.ReactElement {
         {isAdmin ? (
           <AdminSettingsGroup title="Сервис" adminOnly>
             <AdminSettingsRow
+              title="Потерянные прохождения"
+              subtitle="Без папки и без отчёта — только просмотр"
+              onClick={() => setSheet("orphans")}
+            />
+            <AdminSettingsRow
               title="Логи Timeweb"
               subtitle="Статус, деплои, журнал"
               href={ADMIN_TIMEWEB_LOGS_HREF}
@@ -263,6 +270,14 @@ export function AdminSettingsAccessTab(): React.ReactElement {
         onClose={() => setSheet(null)}
       >
         <GoogleSheetsTestPanel embedded onStatusChange={(ok) => setGoogleOk(ok)} />
+      </AdminSettingsSheet>
+
+      <AdminSettingsSheet
+        open={sheet === "orphans"}
+        title="Потерянные прохождения"
+        onClose={() => setSheet(null)}
+      >
+        <OrphanSubmissionsPanel embedded />
       </AdminSettingsSheet>
 
       <AdminSettingsSheet
