@@ -1,6 +1,8 @@
 import { screeningClientLog } from "@/lib/logging/screeningClientLog";
 import { shortSessionRef } from "@/lib/logging/screeningSessionRef";
 import { generateSessionId } from "@/lib/sessionId";
+import { flushDebouncedSync, queueDebouncedSync } from "@/lib/sync/queueDebouncedSync";
+import { SessionStateError } from "@/lib/sync/sessionStateError";
 import {
   UnstableConnectionError,
   assertBrowserOnline,
@@ -17,10 +19,21 @@ export async function syncAuditStepAnswersNow(stepIndex: number): Promise<void> 
   const form = useFormStore.getState();
   const accessCode = (audit.accessCodeSnapshot ?? form.validatedAccessCode ?? "").trim();
   if (!audit.sessionId || accessCode.length < 8) {
-    return;
+    screeningClientLog("audit_step_sync_skipped_no_session", {
+      step: String(stepIndex),
+      hasSession: audit.sessionId ? "1" : "0",
+      hasCode: accessCode.length >= 8 ? "1" : "0",
+    });
+    throw new SessionStateError();
   }
   if (audit.firstName.trim().length === 0 || audit.lastName.trim().length === 0) {
-    return;
+    screeningClientLog("audit_step_sync_skipped_no_name", {
+      step: String(stepIndex),
+      sessionRef: shortSessionRef(audit.sessionId),
+    });
+    throw new SessionStateError(
+      "Не указаны фамилия или имя. Вернитесь на введение ФИО и продолжите тест."
+    );
   }
 
   const stepAnswers = audit.answers[stepIndex];
@@ -82,13 +95,31 @@ export async function syncAuditStepAnswersNow(stepIndex: number): Promise<void> 
   });
 }
 
-/** Не используется: сохранение только при переходе на следующий шаг. */
-export function queueAuditStepSync(_stepIndex: number): void {}
+function _auditSyncKey(stepIndex: number): string {
+  return `audit:${stepIndex}`;
+}
 
-/** Не используется: сохранение только при переходе на следующий шаг. */
-export function voidAuditStepSyncDebounced(_stepIndex: number, _delayMs: number = 600): void {}
+/**
+ * Ставит фоновое сохранение шага после ответа (debounce).
+ * Ошибки сети не блокируют UI — блокирует только переход через syncAuditStepAnswersNow.
+ */
+export function queueAuditStepSync(stepIndex: number): void {
+  voidAuditStepSyncDebounced(stepIndex, 700);
+}
 
-export async function flushAuditDebouncedStepSync(_stepIndex: number): Promise<void> {}
+/**
+ * Отложенная запись шага на сервер после каждого ответа.
+ */
+export function voidAuditStepSyncDebounced(stepIndex: number, delayMs: number = 700): void {
+  queueDebouncedSync(_auditSyncKey(stepIndex), () => syncAuditStepAnswersNow(stepIndex), delayMs);
+}
+
+/**
+ * Сбрасывает debounce и дожидается фонового sync перед уходом со шага.
+ */
+export async function flushAuditDebouncedStepSync(stepIndex: number): Promise<void> {
+  await flushDebouncedSync(_auditSyncKey(stepIndex));
+}
 
 type SyncPostResult =
   | { ok: true }

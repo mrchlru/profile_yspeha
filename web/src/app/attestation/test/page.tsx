@@ -29,7 +29,10 @@ import {
   SPIELBERGER_QUESTIONS,
 } from "@/lib/attestation/attestationQuestions";
 import { StepSaveErrorNotice } from "@/components/StepSaveErrorNotice";
-import { syncAttestationAnswersNow } from "@/lib/attestation/syncAttestationAnswersClient";
+import {
+  flushAttestationAnswersSync,
+  syncAttestationAnswersNow,
+} from "@/lib/attestation/syncAttestationAnswersClient";
 import { formatStepSaveError } from "@/lib/sync/formatStepSaveError";
 import { useAttestationFormStore } from "@/store/useAttestationFormStore";
 
@@ -58,22 +61,23 @@ export default function AttestationTestPage(): React.ReactElement {
     if (!blockComplete || stepSaveInFlight) {
       return;
     }
-    if (isLastBlock) {
-      void (async () => {
-        setStepSaveInFlight(true);
-        setStepSaveError(null);
-        try {
-          await syncAttestationAnswersNow();
+    void (async () => {
+      setStepSaveInFlight(true);
+      setStepSaveError(null);
+      try {
+        await flushAttestationAnswersSync();
+        await syncAttestationAnswersNow();
+        if (isLastBlock) {
           router.push("/attestation/finish");
-        } catch (err) {
-          setStepSaveError(formatStepSaveError(err));
-        } finally {
-          setStepSaveInFlight(false);
+          return;
         }
-      })();
-      return;
-    }
-    setCurrentBlockIndex(currentBlockIndex + 1);
+        setCurrentBlockIndex(currentBlockIndex + 1);
+      } catch (err) {
+        setStepSaveError(formatStepSaveError(err));
+      } finally {
+        setStepSaveInFlight(false);
+      }
+    })();
   }, [
     blockComplete,
     currentBlockIndex,

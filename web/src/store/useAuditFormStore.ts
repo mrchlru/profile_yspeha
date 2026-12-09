@@ -697,6 +697,10 @@ export const useAuditFormStore = create<AuditFormStore>()(
             },
           };
         });
+        // Динамический import — без цикла модулей store ↔ sync client.
+        void import("@/lib/audit/syncAuditAnswersClient").then((mod) => {
+          mod.queueAuditStepSync(safe);
+        });
       },
 
       replaceStepAnswers: (stepIndex, stepAnswers) => {
@@ -707,6 +711,9 @@ export const useAuditFormStore = create<AuditFormStore>()(
         set((state) => ({
           answers: { ...state.answers, [safe]: { ...stepAnswers } },
         }));
+        void import("@/lib/audit/syncAuditAnswersClient").then((mod) => {
+          mod.queueAuditStepSync(safe);
+        });
       },
 
       startStepTimer: (stepIndex) => {
@@ -840,7 +847,8 @@ export const useAuditFormStore = create<AuditFormStore>()(
         answers: state.answers,
         timerStartedAt: state.timerStartedAt,
         accessCodeSnapshot: state.accessCodeSnapshot,
-        submissionStatus: state.submissionStatus,
+        submissionStatus:
+          state.submissionStatus === "submitting" ? "idle" : state.submissionStatus,
         submitError: state.submitError,
         devTextReport: state.devTextReport,
         devEmailSent: state.devEmailSent,
@@ -848,6 +856,11 @@ export const useAuditFormStore = create<AuditFormStore>()(
         odIdentityCheckShownStepIndexes: state.odIdentityCheckShownStepIndexes,
       }),
       skipHydration: true,
+      onRehydrateStorage: () => (state) => {
+        if (state?.submissionStatus === "submitting") {
+          state.submissionStatus = "idle";
+        }
+      },
     }
   )
 );

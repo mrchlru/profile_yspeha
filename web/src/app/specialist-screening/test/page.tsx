@@ -7,7 +7,10 @@ import { SpecialistScreeningLikertList } from "@/components/specialistScreening/
 import { SpecialistScreeningQuestionsLayout } from "@/components/specialistScreening/SpecialistScreeningQuestionsLayout";
 import { StepLayout } from "@/components/StepLayout";
 import { StepSaveErrorNotice } from "@/components/StepSaveErrorNotice";
-import { syncSpecialistScreeningAnswersNow } from "@/lib/specialistScreening/syncSpecialistScreeningAnswersClient";
+import {
+  flushSpecialistScreeningAnswersSync,
+  syncSpecialistScreeningAnswersNow,
+} from "@/lib/specialistScreening/syncSpecialistScreeningAnswersClient";
 import { formatStepSaveError } from "@/lib/sync/formatStepSaveError";
 import { useSpecialistScreeningAccessReady } from "@/hooks/useSpecialistScreeningAccessGate";
 import {
@@ -77,6 +80,7 @@ export default function SpecialistScreeningTestPage(): React.ReactElement {
       setStepSaveInFlight(true);
       setStepSaveError(null);
       try {
+        await flushSpecialistScreeningAnswersSync();
         await syncSpecialistScreeningAnswersNow();
         router.push("/specialist-screening/finish");
       } catch (err) {

@@ -225,18 +225,55 @@ export const useFormStore = create<FormStore>()(
           personalDataConsent: consent,
           consentRecordedAt: consent ? new Date().toISOString() : null,
         }),
-      setStep1Data: (data) => set({ step1Data: data }),
-      patchStep1Answer: (key, value) =>
+      setStep1Data: (data) => {
+        set({ step1Data: data });
+        void import("@/lib/screening/syncScreeningStepClient").then((m) => {
+          m.queueScreeningStepSync(1);
+        });
+      },
+      patchStep1Answer: (key, value) => {
         set((state) => ({
           step1Data: { ...state.step1Data, [key]: value },
-        })),
-      setStep2Data: (data) => set({ step2Data: data }),
-      patchStep2Answer: (questionId, value) =>
+        }));
+        void import("@/lib/screening/syncScreeningStepClient").then((m) => {
+          m.queueScreeningStepSync(1);
+        });
+      },
+      setStep2Data: (data) => {
+        set({ step2Data: data });
+        void import("@/lib/screening/syncScreeningStepClient").then((m) => {
+          m.queueScreeningStepSync(2);
+        });
+      },
+      patchStep2Answer: (questionId, value) => {
         set((state) => ({
           step2Data: { ...state.step2Data, [questionId]: value },
-        })),
-      setStep3Data: (data) => set({ step3Data: data }),
-      setStep4Data: (data) => set({ step4Data: data }),
+        }));
+        void import("@/lib/screening/syncScreeningStepClient").then((m) => {
+          m.queueScreeningStepSync(2);
+        });
+      },
+      setStep3Data: (data) => {
+        set({ step3Data: data });
+        void import("@/lib/screening/syncScreeningStepClient").then((m) => {
+          m.queueScreeningStepSync(3);
+        });
+      },
+      setStep4Data: (data) => {
+        set({ step4Data: data });
+        void import("@/lib/screening/syncScreeningStepClient").then((m) => {
+          m.queueScreeningStepSync(4);
+        });
+        // Standalone / параллельная сессия ПРОФ СБ — тот же step4 в prof API.
+        void import("@/store/useProfSbEducationFormStore").then(({ useProfSbEducationFormStore }) => {
+          if (!useProfSbEducationFormStore.getState().sessionId) {
+            return;
+          }
+          void import("@/lib/profSbEducation/syncProfSbEducationAnswersClient").then((m) => {
+            m.queueProfSbEducationAnswersSync();
+          });
+        });
+      },
 
       setValidatedAccess: (code, testKind, options) => {
         const avDisabled = options?.avProctorDisabled === true;
@@ -500,13 +537,17 @@ export const useFormStore = create<FormStore>()(
         step2Data: state.step2Data,
         step3Data: state.step3Data,
         step4Data: state.step4Data,
-        submissionStatus: state.submissionStatus,
+        submissionStatus:
+          state.submissionStatus === "submitting" ? "idle" : state.submissionStatus,
         submitError: state.submitError,
       }),
       skipHydration: true,
       onRehydrateStorage: () => (state) => {
         if (state?.validatedAccessCode) {
           state.accessInviteSettingsSynced = false;
+        }
+        if (state?.submissionStatus === "submitting") {
+          state.submissionStatus = "idle";
         }
       },
     }

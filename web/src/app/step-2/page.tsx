@@ -25,7 +25,10 @@ import {
 import { TOTAL_QUESTIONS_COUNT, getAllAnsweredCount, isProfileReady } from "@/lib/progress";
 import { setScreeningMaxStepCookie } from "@/lib/screeningProgressCookie";
 import { StepSaveErrorNotice } from "@/components/StepSaveErrorNotice";
-import { syncScreeningStepNow } from "@/lib/screening/syncScreeningStepClient";
+import {
+  flushScreeningStepSync,
+  syncScreeningStepNow,
+} from "@/lib/screening/syncScreeningStepClient";
 import { formatStepSaveError } from "@/lib/sync/formatStepSaveError";
 import { isGerchikovStep2Complete } from "@/lib/gerchikov/validation";
 import { scrollToFirstUnansweredAuditQuestion } from "@/lib/audit/scrollToFirstUnansweredAuditQuestion";
@@ -160,6 +163,7 @@ export default function Step2Page(): React.ReactElement {
                 setStepSaveError(null);
                 try {
                   setScreeningMaxStepCookie(3);
+                  await flushScreeningStepSync(2);
                   await syncScreeningStepNow(2);
                   router.push("/step-3");
                 } catch (err) {

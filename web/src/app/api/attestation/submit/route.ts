@@ -3,7 +3,7 @@ import { Prisma } from "@/generated/prisma/client";
 
 import { buildAuditAssesseeKey } from "@/lib/audit/auditAssesseeKey";
 import { normalizeAccessCode } from "@/lib/access/accessCode";
-import { checkAccessInvite } from "@/lib/access/findActiveInvite";
+import { checkAccessInviteForStartedAudit } from "@/lib/access/findActiveInvite";
 import { markAccessCodeUsed } from "@/lib/access/markAccessCodeUsed";
 import { isAttestationTestKind, TEST_KIND_ATTESTATION } from "@/lib/access/testKinds";
 import { computeAttestationScores } from "@/lib/attestation/computeAttestationScores";
@@ -63,7 +63,7 @@ export async function POST(
     return NextResponse.json({ error: "Некорректные данные" }, { status: 400 });
   }
 
-  const invite = await checkAccessInvite(payload.accessCode);
+  const invite = await checkAccessInviteForStartedAudit(payload.accessCode);
   if (invite.status !== "ok" && invite.status !== "used") {
     screeningServerLog("attestation_submit", "invalid_access_code", {
       sessionRef,

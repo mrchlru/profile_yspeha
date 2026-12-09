@@ -18,7 +18,10 @@ import { scrollToFirstUnansweredAuditQuestion } from "@/lib/audit/scrollToFirstU
 import { TOTAL_QUESTIONS_COUNT, getAllAnsweredCount, isProfileReady } from "@/lib/progress";
 import { setScreeningMaxStepCookie } from "@/lib/screeningProgressCookie";
 import { StepSaveErrorNotice } from "@/components/StepSaveErrorNotice";
-import { syncScreeningStepNow } from "@/lib/screening/syncScreeningStepClient";
+import {
+  flushScreeningStepSync,
+  syncScreeningStepNow,
+} from "@/lib/screening/syncScreeningStepClient";
 import { formatStepSaveError } from "@/lib/sync/formatStepSaveError";
 import { getContinueButtonLabel } from "@/lib/testMotivation";
 import { LikertAnswer, Step3Data, useFormStore } from "@/store/useFormStore";
@@ -188,6 +191,7 @@ export default function Step3Page(): React.ReactElement {
                 setStepSaveError(null);
                 try {
                   setScreeningMaxStepCookie(4);
+                  await flushScreeningStepSync(3);
                   await syncScreeningStepNow(3);
                   router.push("/step-4");
                 } catch (err) {
