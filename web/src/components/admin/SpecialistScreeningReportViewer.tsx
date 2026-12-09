@@ -15,7 +15,6 @@ import {
   adminPanelMutedTextClass,
   adminPanelSectionTitleClass,
 } from "@/lib/admin/adminPanelTheme";
-import { formatMoscowDateTime } from "@/lib/datetime/moscowTime";
 
 /**
  * Просмотр конфиденциального скрининга депрессивных симптомов (в стиле отчёта аттестации).
@@ -103,7 +102,7 @@ export function SpecialistScreeningReportViewer(): React.ReactElement {
               {view.personName}
             </h2>
             <p className={`mt-2 ${adminPanelMutedTextClass}`}>
-              Пройден: {formatMoscowDateTime(view.createdAt)}
+              Пройден: {view.completedAtLabel}
               {view.computedAt ? ` · Рассчитано: ${view.computedAt}` : null}
             </p>
           </div>

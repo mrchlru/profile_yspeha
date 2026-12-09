@@ -8,6 +8,7 @@ import {
   generateProfSbEducationReportDocxBySession,
   generateSpecialistScreeningReportDocxBySession,
 } from "@/lib/admin/generateReportExportDocxBySession";
+import { resolveSpecialistScreeningActivity } from "@/lib/admin/specialistScreeningActivityAt";
 import { prisma } from "@/lib/prisma";
 
 export type DocumentReportDownloadKind =
@@ -115,9 +116,25 @@ async function _loadSessionMeta(
     case "specialist_screening": {
       const row = await prisma.specialistScreeningSubmission.findUnique({
         where: { sessionId },
-        select: { lastName: true, firstName: true, createdAt: true },
+        select: {
+          lastName: true,
+          firstName: true,
+          createdAt: true,
+          specialistScreeningReport: true,
+        },
       });
-      return row ? { ...row, completedAt: row.createdAt } : null;
+      if (!row) {
+        return null;
+      }
+      const activity = resolveSpecialistScreeningActivity({
+        createdAt: row.createdAt,
+        report: row.specialistScreeningReport,
+      });
+      return {
+        lastName: row.lastName,
+        firstName: row.firstName,
+        completedAt: activity.activityAt,
+      };
     }
     default:
       return null;

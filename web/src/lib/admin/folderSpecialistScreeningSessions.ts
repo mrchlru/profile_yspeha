@@ -1,7 +1,4 @@
-import {
-  formatMoscowDateTime,
-  parseMoscowDateTimeLabel,
-} from "@/lib/datetime/moscowTime";
+import { resolveSpecialistScreeningActivity } from "@/lib/admin/specialistScreeningActivityAt";
 import { buildSpecialistScreeningInterpretation } from "@/lib/specialistScreening/specialistScreeningInterpretation";
 import type { SpecialistScreeningReportJson } from "@/lib/specialistScreening/specialistScreeningReportTypes";
 import { prisma } from "@/lib/prisma";
@@ -158,7 +155,7 @@ function _mapSession(row: {
   const interpretation =
     report?.interpretation ??
     (report?.scores ? buildSpecialistScreeningInterpretation(report.scores) : null);
-  const { activityAt, dateLabel } = _resolveSpecialistSessionActivity({
+  const { activityAt, dateLabel } = resolveSpecialistScreeningActivity({
     createdAt: row.createdAt,
     report,
   });
@@ -169,38 +166,5 @@ function _mapSession(row: {
     createdAt: activityAt.toISOString(),
     referralSuggested: interpretation?.referralSuggested === true,
     phq9Item9Positive: interpretation?.phq9Item9Positive === true,
-  };
-}
-
-/**
- * Дата на карточке: заключение ИИ → расчёт отчёта → createdAt сессии.
- */
-function _resolveSpecialistSessionActivity(input: {
-  createdAt: Date;
-  report: SpecialistScreeningReportJson | null;
-}): { activityAt: Date; dateLabel: string } {
-  const candidates = [
-    input.report?.conclusionGeneratedAt,
-    input.report?.computedAt,
-  ];
-  for (const raw of candidates) {
-    if (typeof raw !== "string" || raw.trim().length === 0) {
-      continue;
-    }
-    const fromLabel = parseMoscowDateTimeLabel(raw);
-    if (fromLabel !== null) {
-      return { activityAt: new Date(fromLabel), dateLabel: raw.trim() };
-    }
-    const fromIso = Date.parse(raw);
-    if (!Number.isNaN(fromIso)) {
-      return {
-        activityAt: new Date(fromIso),
-        dateLabel: formatMoscowDateTime(fromIso),
-      };
-    }
-  }
-  return {
-    activityAt: input.createdAt,
-    dateLabel: formatMoscowDateTime(input.createdAt),
   };
 }
