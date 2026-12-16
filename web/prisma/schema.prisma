@@ -348,8 +348,14 @@ model AccessInvite {
   /** Опубликованная версия собственного опроса (test_kind = custom_survey). */
   surveyVersionId       String?   @map("survey_version_id")
   surveyVersion         SurveyVersion? @relation(fields: [surveyVersionId], references: [id], onDelete: SetNull)
+  /** Профиль должности для заключения о соответствии (этап 3). */
+  positionProfileId        String? @map("position_profile_id")
+  positionProfileVersionId String? @map("position_profile_version_id")
+  positionProfile          PositionProfile?        @relation(fields: [positionProfileId], references: [id], onDelete: SetNull)
+  positionProfileVersion   PositionProfileVersion? @relation(fields: [positionProfileVersionId], references: [id], onDelete: SetNull)
 
   @@index([candidateFolderKey], map: "access_invite_candidate_folder_idx")
+  @@index([positionProfileId], map: "access_invite_position_profile_id_idx")
   @@index([surveyVersionId], map: "access_invite_survey_version_idx")
   @@index([interviewFolderKey], map: "access_invite_interview_folder_idx")
   @@map("access_invite")
@@ -734,6 +740,7 @@ model PositionProfile {
 
   versions       PositionProfileVersion[] @relation("ProfileVersions")
   currentVersion PositionProfileVersion?  @relation("ProfileCurrentVersion", fields: [currentVersionId], references: [id], onDelete: SetNull)
+  accessInvites  AccessInvite[]
 
   @@index([title], map: "position_profile_title_idx")
   @@map("position_profile")
@@ -756,6 +763,7 @@ model PositionProfileVersion {
 
   profile           PositionProfile  @relation("ProfileVersions", fields: [profileId], references: [id], onDelete: Cascade)
   currentForProfile PositionProfile? @relation("ProfileCurrentVersion")
+  accessInvites     AccessInvite[]
 
   @@unique([profileId, version], map: "position_profile_version_num_uq")
   @@index([profileId, status], map: "position_profile_version_status_idx")

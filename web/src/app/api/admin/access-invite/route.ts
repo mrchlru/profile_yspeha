@@ -16,6 +16,8 @@ import { tryScheduleBurnoutReminderFromInvite } from "@/lib/burnout/tryScheduleB
 import { runDueBurnoutRemindersInBackground } from "@/lib/burnout/runDueBurnoutRemindersInBackground";
 import { requireAdminPanelSession, requireFullAdminSession } from "@/lib/admin/requireAdminApi";
 import { listChangeableInviteTestKinds } from "@/lib/admin/adminTestCatalog";
+import { resolvePositionProfileForInvite } from "@/lib/positionProfiles/positionProfileRepository";
+import { testKindSupportsPositionProfile } from "@/lib/positionProfiles/testKindSupportsPositionProfile";
 import { prisma } from "@/lib/prisma";
 import { screeningServerLog } from "@/lib/logging/screeningServerLog";
 
@@ -90,6 +92,26 @@ export async function POST(
     }
   }
 
+  let positionProfileId: string | undefined;
+  let positionProfileVersionId: string | undefined;
+  if (parsed.data.positionProfileId) {
+    if (!testKindSupportsPositionProfile(parsed.data.testKind)) {
+      return NextResponse.json(
+        { error: "Для этого типа теста должность не задаётся" },
+        { status: 400 }
+      );
+    }
+    const resolved = await resolvePositionProfileForInvite(parsed.data.positionProfileId);
+    if (!resolved) {
+      return NextResponse.json(
+        { error: "Должность не найдена или не опубликована" },
+        { status: 400 }
+      );
+    }
+    positionProfileId = resolved.positionProfileId;
+    positionProfileVersionId = resolved.positionProfileVersionId;
+  }
+
   for (let attempt = 0; attempt < MAX_GENERATE_ATTEMPTS; attempt += 1) {
     const code = generateAccessCode();
     const createdAt = new Date();
@@ -113,6 +135,8 @@ export async function POST(
           candidatePositionLevel: inviteCandidate?.positionLevel,
           candidateFolderKey: inviteCandidate?.folderKey,
           interviewFolderKey: inviteCandidate?.interviewFolderKey,
+          positionProfileId,
+          positionProfileVersionId,
         },
         select: {
           code: true,

@@ -33,6 +33,7 @@ import { buildInviteCopyMessage, inviteEntryUrl } from "@/lib/access/inviteMessa
 import { formatInviteValidThroughRu } from "@/lib/access/inviteValidity";
 import { ADMIN_ROLE_ADMIN } from "@/lib/admin/adminRoles";
 import { isProctorTestKind } from "@/lib/access/testKinds";
+import { testKindSupportsPositionProfile } from "@/lib/positionProfiles/testKindSupportsPositionProfile";
 import { useAdminSession } from "@/hooks/useAdminSession";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import {
@@ -89,6 +90,10 @@ export function CreateTestPanel(): React.ReactElement {
   const [duplicateMatch, setDuplicateMatch] = useState<CandidateLookupMatch | null>(null);
   const [devModeInvite, setDevModeInvite] = useState(false);
   const [avProctorDisabledInvite, setAvProctorDisabledInvite] = useState(false);
+  const [positionProfileId, setPositionProfileId] = useState("");
+  const [positionOptions, setPositionOptions] = useState<
+    ReadonlyArray<{ id: string; title: string; version: number }>
+  >([]);
   const [issuedDevMode, setIssuedDevMode] = useState(false);
   const debouncedCandidate = useDebouncedValue(candidate, 400);
 
@@ -97,6 +102,9 @@ export function CreateTestPanel(): React.ReactElement {
   const supportsEmployeePick = Boolean(selected?.supportsEmployeePick);
   const inviteUsesProctor =
     selected?.inviteTestKind !== undefined && isProctorTestKind(selected.inviteTestKind);
+  const supportsPositionProfile =
+    selected?.inviteTestKind !== undefined &&
+    testKindSupportsPositionProfile(selected.inviteTestKind);
 
   const screeningReady =
     candidate.lastName.trim().length > 0 &&
@@ -125,7 +133,36 @@ export function CreateTestPanel(): React.ReactElement {
     setInterviewFolder(EMPTY_INTERVIEW_FOLDER_SELECTION);
     setDevModeInvite(false);
     setAvProctorDisabledInvite(false);
+    setPositionProfileId("");
   }, [selectedId]);
+
+  useEffect(() => {
+    if (!supportsPositionProfile) {
+      setPositionOptions([]);
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch("/api/admin/position-profiles/published-options", {
+          cache: "no-store",
+        });
+        const body = (await res.json()) as {
+          items?: ReadonlyArray<{ id: string; title: string; version: number }>;
+        };
+        if (!cancelled && res.ok && body.items) {
+          setPositionOptions(body.items);
+        }
+      } catch {
+        if (!cancelled) {
+          setPositionOptions([]);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [supportsPositionProfile]);
 
   useEffect(() => {
     setIssuedCode(null);
@@ -135,7 +172,15 @@ export function CreateTestPanel(): React.ReactElement {
     setIssuedDevMode(false);
     setCopied(false);
     setError(null);
-  }, [candidate, employeeInvite, interviewFolder, selectedId, devModeInvite, avProctorDisabledInvite]);
+  }, [
+    candidate,
+    employeeInvite,
+    interviewFolder,
+    selectedId,
+    devModeInvite,
+    avProctorDisabledInvite,
+    positionProfileId,
+  ]);
 
   useEffect(() => {
     if (!isScreening) {
@@ -232,6 +277,9 @@ export function CreateTestPanel(): React.ReactElement {
       if (inviteUsesProctor) {
         body.avProctorDisabled = avProctorDisabledInvite;
       }
+      if (positionProfileId) {
+        body.positionProfileId = positionProfileId;
+      }
 
       return body;
     }
@@ -259,6 +307,7 @@ export function CreateTestPanel(): React.ReactElement {
         },
         ...(devModeInvite ? { devMode: true } : {}),
         ...(inviteUsesProctor ? { avProctorDisabled: avProctorDisabledInvite } : {}),
+        ...(positionProfileId ? { positionProfileId } : {}),
       };
     }
 
@@ -266,6 +315,7 @@ export function CreateTestPanel(): React.ReactElement {
       testKind: selected.inviteTestKind,
       ...(devModeInvite ? { devMode: true } : {}),
       ...(inviteUsesProctor ? { avProctorDisabled: avProctorDisabledInvite } : {}),
+      ...(positionProfileId ? { positionProfileId } : {}),
     };
   }
 
@@ -514,6 +564,32 @@ export function CreateTestPanel(): React.ReactElement {
             <EmployeeInviteSelector value={employeeInvite} onChange={setEmployeeInvite} />
           ) : null}
           </section>
+
+          {supportsPositionProfile ? (
+            <section className="space-y-2">
+              <h3 className={adminSectionHeadingClass}>Должность</h3>
+              <p className={`text-[13px] ${adminPanelMutedTextClass}`}>
+                Профиль для заключения о соответствии после прохождения. Кандидат должность не видит.
+              </p>
+              <select
+                className={`${adminInputClass} h-12 text-[16px]`}
+                value={positionProfileId}
+                onChange={(event) => setPositionProfileId(event.target.value)}
+              >
+                <option value="">Без должности</option>
+                {positionOptions.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {option.title} (v{String(option.version)})
+                  </option>
+                ))}
+              </select>
+              {positionOptions.length === 0 ? (
+                <p className={`text-[13px] ${adminPanelMutedTextClass}`}>
+                  Нет опубликованных должностей — создайте в настройках → «Должности».
+                </p>
+              ) : null}
+            </section>
+          ) : null}
 
           {(isPanelUser && inviteUsesProctor) || isFullAdmin ? (
             <section className="space-y-3">

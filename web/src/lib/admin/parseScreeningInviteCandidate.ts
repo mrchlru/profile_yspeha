@@ -62,6 +62,8 @@ export const accessInviteBodySchema = z
     devMode: z.boolean().optional(),
     /** Без камеры и микрофона прокторинга. */
     avProctorDisabled: z.boolean().optional(),
+    /** Опубликованный профиль должности (этап 3). */
+    positionProfileId: z.string().trim().min(1).max(40).optional(),
   })
   .strict();
 

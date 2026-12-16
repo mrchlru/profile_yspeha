@@ -34,14 +34,26 @@ export type PositionProfileDetail = {
  * Список должностей для админки.
  */
 export async function listPositionProfiles(): Promise<PositionProfileListItem[]> {
-  const rows = await prisma.positionProfile.findMany({
-    orderBy: { updatedAt: "desc" },
-    include: {
-      currentVersion: {
-        select: { version: true, status: true, publishedAt: true },
+  const [rows, inviteCounts] = await Promise.all([
+    prisma.positionProfile.findMany({
+      orderBy: { updatedAt: "desc" },
+      include: {
+        currentVersion: {
+          select: { version: true, status: true, publishedAt: true },
+        },
       },
-    },
-  });
+    }),
+    prisma.accessInvite.groupBy({
+      by: ["positionProfileId"],
+      where: { positionProfileId: { not: null } },
+      _count: { _all: true },
+    }),
+  ]);
+  const countByProfileId = new Map(
+    inviteCounts
+      .filter((row) => row.positionProfileId)
+      .map((row) => [row.positionProfileId as string, row._count._all])
+  );
   return rows.map((row) => ({
     id: row.id,
     slug: row.slug,
@@ -53,9 +65,60 @@ export async function listPositionProfiles(): Promise<PositionProfileListItem[]>
         ? row.currentVersion.status
         : null,
     publishedAt: row.currentVersion?.publishedAt?.toISOString() ?? null,
-    inviteLinksCount: 0,
+    inviteLinksCount: countByProfileId.get(row.id) ?? 0,
     updatedAt: row.updatedAt.toISOString(),
   }));
+}
+
+export type PublishedPositionProfileOption = {
+  id: string;
+  title: string;
+  version: number;
+  versionId: string;
+};
+
+/**
+ * Опубликованные должности для выпадающего списка при создании теста.
+ */
+export async function listPublishedPositionProfileOptions(): Promise<
+  ReadonlyArray<PublishedPositionProfileOption>
+> {
+  const rows = await prisma.positionProfile.findMany({
+    where: { archivedAt: null, currentVersion: { status: "published" } },
+    include: { currentVersion: { select: { id: true, version: true } } },
+    orderBy: { title: "asc" },
+  });
+  return rows
+    .filter((row) => row.currentVersion)
+    .map((row) => ({
+      id: row.id,
+      title: row.title,
+      version: row.currentVersion!.version,
+      versionId: row.currentVersion!.id,
+    }));
+}
+
+/**
+ * Фиксирует опубликованную версию для нового приглашения.
+ */
+export async function resolvePositionProfileForInvite(
+  positionProfileId: string
+): Promise<{ positionProfileId: string; positionProfileVersionId: string } | null> {
+  const row = await prisma.positionProfile.findFirst({
+    where: {
+      id: positionProfileId,
+      archivedAt: null,
+      currentVersion: { status: "published" },
+    },
+    include: { currentVersion: { select: { id: true } } },
+  });
+  if (!row?.currentVersion) {
+    return null;
+  }
+  return {
+    positionProfileId: row.id,
+    positionProfileVersionId: row.currentVersion.id,
+  };
 }
 
 /**

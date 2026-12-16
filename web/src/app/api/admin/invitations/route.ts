@@ -42,6 +42,7 @@ export async function GET(
           proctorWithCamera: boolean;
           candidateDisplayName: string | null;
           positionLevelLabel: string | null;
+          positionProfileLabel: string | null;
           createdAt: string;
           expiresAt: string;
           usedAt: string | null;
@@ -87,6 +88,8 @@ export async function GET(
       candidateBirthDate: true,
       candidatePositionLevel: true,
       avProctorDisabled: true,
+      positionProfile: { select: { title: true } },
+      positionProfileVersion: { select: { version: true } },
     },
   });
 
@@ -105,6 +108,10 @@ export async function GET(
       const positionLevelLabel = row.candidatePositionLevel
         ? candidatePositionLevelLabel(row.candidatePositionLevel)
         : null;
+      const positionProfileLabel =
+        row.positionProfile && row.positionProfileVersion
+          ? `${row.positionProfile.title} (v${String(row.positionProfileVersion.version)})`
+          : null;
       const searchRecord = {
         code: row.code,
         lastName: row.candidateLastName,
@@ -128,6 +135,7 @@ export async function GET(
           proctorWithCamera: isTestKind(row.testKind) && isProctorTestKind(row.testKind),
           candidateDisplayName,
           positionLevelLabel,
+          positionProfileLabel,
           createdAt: row.createdAt.toISOString(),
           expiresAt: row.expiresAt.toISOString(),
           usedAt: row.usedAt?.toISOString() ?? null,

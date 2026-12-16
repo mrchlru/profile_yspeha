@@ -9,6 +9,7 @@ import {
   adminPrimaryButtonClass,
   adminSecondaryMutedButtonClass,
 } from "@/lib/admin/adminPanelTheme";
+import { AdminPositionProfileDraftEditor } from "@/components/admin/AdminPositionProfileDraftEditor";
 import { formatAdminDateTimeShort } from "@/lib/datetime/adminDateFormat";
 
 type PositionListItem = {
@@ -36,7 +37,7 @@ export function AdminSettingsPositionsPanel(): React.ReactElement {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [selectedGoal, setSelectedGoal] = useState<string | null>(null);
+  const [editorRevision, setEditorRevision] = useState(0);
 
   const loadList = useCallback(async (): Promise<void> => {
     setLoading(true);
@@ -102,16 +103,8 @@ export function AdminSettingsPositionsPanel(): React.ReactElement {
     }
   }
 
-  async function loadDetail(profileId: string): Promise<void> {
+  function selectProfile(profileId: string): void {
     setSelectedId(profileId);
-    setSelectedGoal(null);
-    const res = await fetch(`/api/admin/position-profiles/${profileId}`, { cache: "no-store" });
-    const body = (await res.json()) as {
-      detail?: { profileJson?: { goal?: string }; profile?: { currentStatus?: string } };
-    };
-    if (res.ok && body.detail?.profileJson?.goal) {
-      setSelectedGoal(body.detail.profileJson.goal);
-    }
   }
 
   async function regenerateDraft(profileId: string): Promise<void> {
@@ -128,7 +121,8 @@ export function AdminSettingsPositionsPanel(): React.ReactElement {
         return;
       }
       setMessage("Черновик пересобран");
-      await loadDetail(profileId);
+      setSelectedId(profileId);
+      setEditorRevision((n) => n + 1);
       await loadList();
     } finally {
       setBusy(false);
@@ -232,7 +226,7 @@ export function AdminSettingsPositionsPanel(): React.ReactElement {
                 <button
                   type="button"
                   className="text-left font-medium text-[var(--admin-text)]"
-                  onClick={() => void loadDetail(item.id)}
+                  onClick={() => selectProfile(item.id)}
                 >
                   {item.title}
                   <span className={`ml-2 text-[13px] font-normal ${adminPanelMutedTextClass}`}>
@@ -251,9 +245,6 @@ export function AdminSettingsPositionsPanel(): React.ReactElement {
       {selectedId ? (
         <section className={`space-y-3 px-5 py-5 ${adminPanelCardClass}`}>
           <h3 className="text-[18px] font-bold text-[var(--admin-text)]">Выбранная должность</h3>
-          {selectedGoal ? (
-            <p className={`text-[14px] ${adminPanelMutedTextClass}`}>Цель: {selectedGoal}</p>
-          ) : null}
           <div className="flex flex-wrap gap-3">
             <button
               type="button"
@@ -272,9 +263,11 @@ export function AdminSettingsPositionsPanel(): React.ReactElement {
               Опубликовать
             </button>
           </div>
-          <p className={`text-[12px] ${adminPanelMutedTextClass}`}>
-            Полный редактор требований — в следующей итерации; сейчас правки через API PATCH.
-          </p>
+          <AdminPositionProfileDraftEditor
+            key={`${selectedId}-${String(editorRevision)}`}
+            profileId={selectedId}
+            onSaved={() => void loadList()}
+          />
         </section>
       ) : null}
     </div>

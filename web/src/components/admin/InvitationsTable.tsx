@@ -44,6 +44,7 @@ type InvitationRow = {
   proctorWithCamera: boolean;
   candidateDisplayName: string | null;
   positionLevelLabel: string | null;
+  positionProfileLabel: string | null;
   createdAt: string;
   expiresAt: string;
   usedAt: string | null;
@@ -543,6 +544,11 @@ export function InvitationsTable({
                     {row.positionLevelLabel ? (
                       <p className="text-[13px] text-[var(--admin-text-3)]">
                         {row.positionLevelLabel}
+                      </p>
+                    ) : null}
+                    {row.positionProfileLabel ? (
+                      <p className="text-[13px] text-[var(--admin-text-3)]">
+                        Должность: {row.positionProfileLabel}
                       </p>
                     ) : null}
                   </div>
