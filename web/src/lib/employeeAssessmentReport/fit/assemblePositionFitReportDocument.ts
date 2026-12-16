@@ -10,6 +10,10 @@ import {
   type PositionFitChartRow,
 } from "@/lib/employeeAssessmentReport/fit/positionFitRequirementsChart";
 import {
+  buildPositionFitBurnoutRows,
+  type PositionFitBurnoutRow,
+} from "@/lib/employeeAssessmentReport/fit/buildPositionFitBurnoutRows";
+import {
   buildPositionFitCalculationText,
   buildPositionFitCoverageLine,
   buildPositionFitDutyMatrix,
@@ -42,6 +46,7 @@ export type PositionFitReportDocument = {
   dutyMatrix: ReadonlyArray<PositionFitDutyMatrixRow>;
   stopFactorCatalog: ReadonlyArray<string>;
   triggeredStopFactorLabels: ReadonlyArray<string>;
+  burnoutRows: ReadonlyArray<PositionFitBurnoutRow>;
 };
 
 /**
@@ -107,6 +112,7 @@ export async function loadPositionFitReportDocument(
       (id) =>
         profileV2.stop_factors?.find((row) => row.id === id)?.label ?? id
     ),
+    burnoutRows: buildPositionFitBurnoutRows(scorecards),
   };
 }
 

@@ -104,6 +104,13 @@ export async function generatePositionFitReportPdfBuffer(
   }
   writer.section("5. Психологическое состояние");
   writer.text(doc.ai.psych_state);
+  if (doc.burnoutRows.length > 0) {
+    writer.text("Показатели выгорания и стресса:", 10, true);
+    for (const row of doc.burnoutRows) {
+      const color = row.emphasis === "alert" ? rgb(0.86, 0.24, 0.24) : COLOR_TEXT;
+      writer.text(`${row.label}: ${row.value} (${row.levelLabel})`, 10, false, color);
+    }
+  }
   writer.section("6. Мотивация и управление");
   writer.text(doc.ai.motivation.summary);
   writer.text(`Работает: ${doc.ai.motivation.works}`);

@@ -24,6 +24,7 @@
     "test:position-fit-reference": "tsx scripts/testPositionFitScoreReference.ts",
     "test:position-fit-fallback": "tsx scripts/testPositionFitReportFallback.ts",
     "test:position-fit-validation": "tsx scripts/testPositionFitReportValidation.ts",
+    "test:position-fit-verdict-synthetic": "tsx scripts/testPositionFitVerdictSynthetic.ts",
     "test:prof-sb-workbook": "tsx scripts/verifyProfSbAgainstWorkbook.ts test-fixtures/prof-sb/workbook_cases.json",
     "backfill:prof-sb-score": "tsx scripts/backfillProfSbScore.ts",
     "backfill:prof-sb-score:dry": "tsx scripts/backfillProfSbScore.ts --dry-run"

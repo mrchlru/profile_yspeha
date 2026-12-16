@@ -26,6 +26,7 @@ import {
   positionFitVerdictColorHex,
 } from "@/lib/employeeAssessmentReport/fit/positionFitVerdictLabels";
 import { sanitizeDocxPlainText } from "@/lib/admin/reportExportDocxShell";
+import type { PositionFitBurnoutRow } from "@/lib/employeeAssessmentReport/fit/buildPositionFitBurnoutRows";
 
 const FONT = "Arial";
 const BODY_SIZE = 21;
@@ -108,6 +109,9 @@ export async function buildPositionFitDocx(doc: PositionFitReportDocument): Prom
     ]),
     _heading("5. Психологическое состояние", HeadingLevel.HEADING_2),
     _body(doc.ai.psych_state),
+    ...(doc.burnoutRows.length > 0
+      ? [_burnoutTable(doc.burnoutRows)]
+      : []),
     _heading("6. Мотивация и управление", HeadingLevel.HEADING_2),
     _body(doc.ai.motivation.summary),
     _body(`Работает: ${doc.ai.motivation.works}`),
@@ -131,6 +135,26 @@ export async function buildPositionFitDocx(doc: PositionFitReportDocument): Prom
 
   const document = new Document({ sections: [{ children }] });
   return Buffer.from(await Packer.toBuffer(document));
+}
+
+function _burnoutTable(rows: ReadonlyArray<PositionFitBurnoutRow>): Table {
+  const header = new TableRow({
+    children: ["Показатель", "Результат", "Уровень"].map((text) => _tableCell(text, true)),
+  });
+  const body = rows.map(
+    (row) =>
+      new TableRow({
+        children: [
+          _tableCell(row.label),
+          _tableCell(row.value),
+          _tableCell(row.levelLabel, false, row.emphasis === "alert" ? "FADBDB" : undefined),
+        ],
+      })
+  );
+  return new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    rows: [header, ...body],
+  });
 }
 
 function _dutyMatrixTable(doc: PositionFitReportDocument): Table {
