@@ -5,11 +5,16 @@ import { buildPositionFitReportFallback } from "@/lib/employeeAssessmentReport/f
 import { buildPositionReportContext } from "@/lib/employeeAssessmentReport/fit/buildPositionReportContext";
 import { getPositionFitReportDetail } from "@/lib/employeeAssessmentReport/fit/positionFitReportRepository";
 import type { PositionReportAiPayload } from "@/lib/employeeAssessmentReport/fit/positionReportAiSchema";
+import {
+  buildPositionFitChartRows,
+  type PositionFitChartRow,
+} from "@/lib/employeeAssessmentReport/fit/positionFitRequirementsChart";
 import { positionFitVerdictLabelRu } from "@/lib/employeeAssessmentReport/fit/positionFitVerdictLabels";
 import type { PositionFitScoreResult } from "@/lib/employeeAssessmentReport/positionProfiles/positionProfileTypes";
+import { qualityReportLabel } from "@/lib/employeeAssessmentReport/qualityDictionary";
 import type { ScoreCard } from "@/lib/employeeAssessmentReport/types/scoreCardTypes";
+import { positionProfileV2ToV1 } from "@/lib/positionProfiles/positionProfileV2ToV1";
 import { getPositionProfileVersionRecord } from "@/lib/positionProfiles/positionProfileRepository";
-import { POSITION_EVIDENCE_DICTIONARY } from "@/lib/positionProfiles/positionEvidenceDictionary";
 
 export type PositionFitReportDocument = {
   header: {
@@ -24,11 +29,8 @@ export type PositionFitReportDocument = {
   ai: PositionReportAiPayload;
   verdictLabel: string;
   scorecards: ReadonlyArray<ScoreCard>;
+  chartRows: ReadonlyArray<PositionFitChartRow>;
 };
-
-const EVIDENCE_LABEL = new Map(
-  POSITION_EVIDENCE_DICTIONARY.map((row) => [row.evidence_id, row.label])
-);
 
 /**
  * Собирает единый JSON отчёта для экрана, PDF и Word (ТЗ этап 6).
@@ -57,6 +59,13 @@ export async function loadPositionFitReportDocument(
     scorecards: analysis?.current ?? [],
   });
   const ai = detail.report_json ?? buildPositionFitReportFallback(context);
+  const scorecards = analysis?.current ?? [];
+  const profileV1 = positionProfileV2ToV1(profileV2);
+  const chartRows = buildPositionFitChartRows({
+    profileRequirements: profileV1.requirements,
+    fitRequirements: detail.fit_score.requirements,
+    scorecards,
+  });
 
   const testedAtLabel = folder?.lastActivityAt
     ? formatAdminDateTimeShort(folder.lastActivityAt)
@@ -76,13 +85,14 @@ export async function loadPositionFitReportDocument(
     fit: detail.fit_score,
     ai,
     verdictLabel: positionFitVerdictLabelRu(detail.fit_score.verdict),
-    scorecards: analysis?.current ?? [],
+    scorecards,
+    chartRows,
   };
 }
 
 /** Подпись качества для приложения (без method_id). */
 export function positionFitAppendixScaleLabel(evidenceId: string, fallbackName: string): string {
-  return EVIDENCE_LABEL.get(evidenceId) ?? fallbackName;
+  return qualityReportLabel(evidenceId, fallbackName);
 }
 
 /** Имя файла выгрузки по ТЗ 6.4. */

@@ -7,6 +7,10 @@ import {
   positionFitAppendixScaleLabel,
   type PositionFitReportDocument,
 } from "@/lib/employeeAssessmentReport/fit/assemblePositionFitReportDocument";
+import {
+  buildPositionFitRequirementsChartSvg,
+  rasterizePositionFitChartPng,
+} from "@/lib/employeeAssessmentReport/fit/positionFitRequirementsChart";
 import { positionFitRequirementStatusRu } from "@/lib/employeeAssessmentReport/fit/positionFitVerdictLabels";
 import { embedCyrillicFont, resolveReportFontsDir } from "@/lib/report/figmaReportPdfShell";
 
@@ -49,6 +53,12 @@ export async function generatePositionFitReportPdfBuffer(
     writer.text(`• ${flaw.title}: ${flaw.short}`);
   }
   writer.section("3. Соответствие требованиям");
+  if (doc.chartRows.length > 0) {
+    const svg = buildPositionFitRequirementsChartSvg(doc.chartRows);
+    const png = await rasterizePositionFitChartPng(svg);
+    const image = await pdf.embedPng(png);
+    writer.image(image, CONTENT_W);
+  }
   for (const row of doc.fit.requirements) {
     writer.text(
       `• ${row.label} (${row.weight >= 3 ? "обяз." : "жел."}) — ${positionFitRequirementStatusRu(row.status)}: ${row.comment}`
@@ -111,6 +121,18 @@ class FitPdfWriter {
 
   gap(px: number): void {
     this.y -= px;
+  }
+
+  image(embedded: Awaited<ReturnType<PDFDocument["embedPng"]>>, maxWidth: number): void {
+    const scale = maxWidth / embedded.width;
+    const w = maxWidth;
+    const h = embedded.height * scale;
+    if (this.y - h < MARGIN + 24) {
+      this.page = this.pdf.addPage([PAGE_W, PAGE_H]);
+      this.y = PAGE_H - MARGIN;
+    }
+    this.page.drawImage(embedded, { x: MARGIN, y: this.y - h, width: w, height: h });
+    this.y -= h + 8;
   }
 
   footer(note: string): void {

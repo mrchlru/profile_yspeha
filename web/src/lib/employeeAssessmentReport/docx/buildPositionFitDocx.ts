@@ -2,6 +2,7 @@ import {
   BorderStyle,
   Document,
   HeadingLevel,
+  ImageRun,
   Packer,
   Paragraph,
   Table,
@@ -10,11 +11,16 @@ import {
   TextRun,
   WidthType,
 } from "docx";
+import sharp from "sharp";
 
 import {
   positionFitAppendixScaleLabel,
   type PositionFitReportDocument,
 } from "@/lib/employeeAssessmentReport/fit/assemblePositionFitReportDocument";
+import {
+  buildPositionFitRequirementsChartSvg,
+  rasterizePositionFitChartPng,
+} from "@/lib/employeeAssessmentReport/fit/positionFitRequirementsChart";
 import { positionFitRequirementStatusRu } from "@/lib/employeeAssessmentReport/fit/positionFitVerdictLabels";
 import { sanitizeDocxPlainText } from "@/lib/admin/reportExportDocxShell";
 
@@ -26,6 +32,30 @@ const HEADING_COLOR = "1F3A5F";
  * Собирает Word-отчёт о соответствии должности (ТЗ этап 6.4).
  */
 export async function buildPositionFitDocx(doc: PositionFitReportDocument): Promise<Buffer> {
+  const chartParagraphs: Paragraph[] = [];
+  if (doc.chartRows.length > 0) {
+    const png = await rasterizePositionFitChartPng(
+      buildPositionFitRequirementsChartSvg(doc.chartRows)
+    );
+    const meta = await sharp(png).metadata();
+    const widthPx = 520;
+    const heightPx =
+      meta.width && meta.height
+        ? Math.max(80, Math.round((widthPx * meta.height) / meta.width))
+        : 160;
+    chartParagraphs.push(
+      new Paragraph({
+        children: [
+          new ImageRun({
+            type: "png",
+            data: png,
+            transformation: { width: widthPx, height: heightPx },
+          }),
+        ],
+      })
+    );
+  }
+
   const children: Array<Paragraph | Table> = [
     _heading(`Заключение о соответствии должности`),
     _body(`Кандидат на должность «${doc.header.positionTitle}»`),
@@ -50,6 +80,7 @@ export async function buildPositionFitDocx(doc: PositionFitReportDocument): Prom
       ? [_body("Условия назначения:"), ...doc.ai.conditions.map((line) => _body(`• ${line}`))]
       : []),
     _heading("3. Соответствие требованиям", HeadingLevel.HEADING_2),
+    ...chartParagraphs,
     _requirementsTable(doc),
     _heading("4. Недостатки (подробно)", HeadingLevel.HEADING_2),
     ...doc.ai.flaws.flatMap((flaw) => [

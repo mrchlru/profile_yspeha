@@ -1,4 +1,5 @@
 import { loadFolderAssessmentSessions } from "@/lib/employeeAssessmentReport/scorecard/loadFolderAssessmentSessions";
+import { appendDerivedIqProfSbScorecards } from "@/lib/employeeAssessmentReport/scorecard/appendDerivedIqProfSbScorecard";
 import { buildMethodScoreCardsForSession } from "@/lib/employeeAssessmentReport/scorecard/buildMethodScoreCards";
 import { METHODS_REGISTRY_VERSION } from "@/lib/employeeAssessmentReport/scorecard/methodsRegistry";
 import type { ScoreCard } from "@/lib/employeeAssessmentReport/types/scoreCardTypes";
@@ -49,7 +50,8 @@ export async function buildFolderScoreCardBundle(
     all.push(...cards);
   }
 
-  const { current, history } = _splitCurrentAndHistory(all);
+  const { current: rawCurrent, history } = _splitCurrentAndHistory(all);
+  const current = appendDerivedIqProfSbScorecards(rawCurrent);
   const displayName = await _resolveDisplayName(trimmed);
 
   return {
