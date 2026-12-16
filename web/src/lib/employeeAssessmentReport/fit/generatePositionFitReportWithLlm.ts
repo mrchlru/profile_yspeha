@@ -8,6 +8,7 @@ import {
 import { buildPositionFitReportFallback } from "@/lib/employeeAssessmentReport/fit/buildPositionFitReportFallback";
 import type { PositionReportAiPayload } from "@/lib/employeeAssessmentReport/fit/positionReportAiSchema";
 import { positionReportAiSchema } from "@/lib/employeeAssessmentReport/fit/positionReportAiSchema";
+import { resolvePositionFitReportLlmValidation } from "@/lib/employeeAssessmentReport/fit/resolvePositionFitReportLlmValidation";
 import { validatePositionReportAi } from "@/lib/employeeAssessmentReport/fit/validatePositionReportAi";
 import type {
   PositionFitScoreResult,
@@ -56,42 +57,36 @@ export async function generatePositionFitReportWithLlm(input: {
     };
   }
   const checked = validatePositionReportAi({ context, payload: llm.data });
-  if (!checked.ok) {
-    const retry = await _callPositionReportLlm(
-      context,
-      input.sessionRef,
-      checked.issues.map((issue) => issue.message).join("\n")
-    );
-    if (!retry.ok) {
-      return {
-        ok: false,
-        error: retry.error,
-        usedFallback: true,
-        report: buildPositionFitReportFallback(context),
-      };
-    }
-    const rechecked = validatePositionReportAi({ context, payload: retry.data });
-    if (!rechecked.ok) {
-      return {
-        ok: false,
-        error: rechecked.issues.map((issue) => issue.message).join("; "),
-        usedFallback: true,
-        report: buildPositionFitReportFallback(context),
-      };
-    }
+  if (checked.ok) {
     return {
       ok: true,
-      report: rechecked.data,
-      llmMeta: retry.meta,
+      report: checked.data,
+      llmMeta: llm.meta,
       usedFallback: false,
     };
   }
-  return {
-    ok: true,
-    report: checked.data,
-    llmMeta: llm.meta,
-    usedFallback: false,
-  };
+
+  const retry = await _callPositionReportLlm(
+    context,
+    input.sessionRef,
+    checked.issues.map((issue) => issue.message).join("\n")
+  );
+  if (!retry.ok) {
+    return {
+      ok: false,
+      error: retry.error,
+      usedFallback: true,
+      report: buildPositionFitReportFallback(context),
+    };
+  }
+
+  return resolvePositionFitReportLlmValidation({
+    context,
+    attempts: [
+      { ok: true, data: llm.data, meta: llm.meta },
+      { ok: true, data: retry.data, meta: retry.meta },
+    ],
+  });
 }
 
 async function _callPositionReportLlm(

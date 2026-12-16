@@ -21,10 +21,13 @@
     "test:construct-matrix": "tsx scripts/testConstructMatrix.ts",
     "test:validate-ai-report": "tsx scripts/testValidateAiReport.ts",
     "test:position-fit": "tsx scripts/testPositionFitScore.ts",
+    "test:position-fit-all": "npm run test:position-fit-reference && npm run test:position-fit-fallback && npm run test:position-fit-validation && npm run test:position-fit-verdict-synthetic && npm run test:position-fit-llm-double-fail && npm run test:position-profile-excel",
     "test:position-fit-reference": "tsx scripts/testPositionFitScoreReference.ts",
     "test:position-fit-fallback": "tsx scripts/testPositionFitReportFallback.ts",
     "test:position-fit-validation": "tsx scripts/testPositionFitReportValidation.ts",
     "test:position-fit-verdict-synthetic": "tsx scripts/testPositionFitVerdictSynthetic.ts",
+    "test:position-profile-excel": "tsx scripts/testPositionProfileExcelRoundtrip.ts",
+    "test:position-fit-llm-double-fail": "tsx scripts/testPositionFitReportLlmDoubleFail.ts",
     "test:prof-sb-workbook": "tsx scripts/verifyProfSbAgainstWorkbook.ts test-fixtures/prof-sb/workbook_cases.json",
     "backfill:prof-sb-score": "tsx scripts/backfillProfSbScore.ts",
     "backfill:prof-sb-score:dry": "tsx scripts/backfillProfSbScore.ts --dry-run"
