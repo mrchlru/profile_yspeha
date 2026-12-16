@@ -4,6 +4,7 @@ import type {
   PositionRequirementV2,
 } from "@/lib/employeeAssessmentReport/positionProfiles/positionProfileTypes";
 import type { ScoreCard } from "@/lib/employeeAssessmentReport/types/scoreCardTypes";
+import { isPositionFitReferenceOnlyEvidence } from "@/lib/employeeAssessmentReport/fit/positionFitReferenceOnlyEvidence";
 import { qualityReportLabel } from "@/lib/employeeAssessmentReport/qualityDictionary";
 
 export type PositionReportContext = {
@@ -79,7 +80,9 @@ export function buildPositionReportContext(input: {
       .filter((id): id is string => Boolean(id))
   );
 
-  const requirements = input.fit.requirements.map((row) => {
+  const requirements = input.fit.requirements
+    .filter((row) => !row.reference_only && !row.evidence.some((id) => isPositionFitReferenceOnlyEvidence(id)))
+    .map((row) => {
     const def = requirementById.get(row.requirement_id);
     return {
       id: row.requirement_id,
@@ -97,7 +100,7 @@ export function buildPositionReportContext(input: {
   const otherIndicators: PositionReportContext["other_indicators"] = [];
   for (const card of input.scorecards) {
     for (const scale of card.scales) {
-      if (usedEvidence.has(scale.evidence_id)) {
+      if (usedEvidence.has(scale.evidence_id) || isPositionFitReferenceOnlyEvidence(scale.evidence_id)) {
         continue;
       }
       otherIndicators.push({

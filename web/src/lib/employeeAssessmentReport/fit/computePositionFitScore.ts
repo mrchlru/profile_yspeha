@@ -3,6 +3,7 @@ import {
   formatScorecardQualityWarning,
   positionEvidenceRawPartialMargin,
 } from "@/lib/employeeAssessmentReport/fit/positionEvidenceRawMargins";
+import { isPositionFitReferenceOnlyEvidence } from "@/lib/employeeAssessmentReport/fit/positionFitReferenceOnlyEvidence";
 import {
   readCategoryCodeForEvidence,
   resolveEvidenceFromScorecards,
@@ -37,13 +38,14 @@ export function computePositionFitScore(input: {
   rule_flags: ReadonlyArray<RiskRuleFlag>;
 }): PositionFitScoreResult {
   const requirements = input.profile.requirements.map((req) =>
-    _evaluateRequirement(req, input.scorecards)
+    _decorateReferenceOnlyRequirement(req, _evaluateRequirement(req, input.scorecards))
   );
 
-  const scored = requirements.filter((r) => r.status !== "unknown");
+  const weighted = requirements.filter((r) => !r.reference_only);
+  const scored = weighted.filter((r) => r.status !== "unknown");
   const totalWeight = scored.reduce((sum, r) => sum + r.weight, 0);
   const earned = scored.reduce((sum, r) => sum + r.weight * _statusPoints(r.status), 0);
-  const allWeight = requirements.reduce((sum, r) => sum + r.weight, 0);
+  const allWeight = weighted.reduce((sum, r) => sum + r.weight, 0);
   const unknownShare = allWeight > 0 ? (allWeight - totalWeight) / allWeight : 1;
 
   const stop_factors_triggered = _evaluateStopFactors(
@@ -56,7 +58,10 @@ export function computePositionFitScore(input: {
   let fit_percent: number | null = null;
   const mustIds = new Set(input.profile.requirements.filter((r) => r.type === "must").map((r) => r.id));
   const mustUnknown = requirements.some(
-    (r) => mustIds.has(r.requirement_id) && r.status === "unknown"
+    (r) =>
+      mustIds.has(r.requirement_id) &&
+      !r.reference_only &&
+      r.status === "unknown"
   );
   const final = !mustUnknown;
 
@@ -109,7 +114,7 @@ function _verdictFromPercent(
     return "does_not_fit";
   }
   const mustIds = new Set(defs.filter((d) => d.type === "must").map((d) => d.id));
-  const must = results.filter((r) => mustIds.has(r.requirement_id));
+  const must = results.filter((r) => mustIds.has(r.requirement_id) && !r.reference_only);
   const mustNotMet = must.some((r) => r.status === "not_met");
   const mustPartialOnly = must.every((r) => r.status !== "not_met") && must.some((r) => r.status === "partial");
 
@@ -269,6 +274,20 @@ function _evaluateRequirement(
     ...base,
     status,
     comment,
+  };
+}
+
+function _decorateReferenceOnlyRequirement(
+  req: PositionRequirement,
+  result: PositionFitRequirementResult
+): PositionFitRequirementResult {
+  if (!isPositionFitReferenceOnlyEvidence(req.evidence)) {
+    return result;
+  }
+  return {
+    ...result,
+    reference_only: true,
+    comment: result.comment || "Справочно, не влияет на процент и вердикт",
   };
 }
 

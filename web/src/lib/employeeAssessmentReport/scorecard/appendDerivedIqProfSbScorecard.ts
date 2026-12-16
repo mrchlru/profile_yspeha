@@ -8,7 +8,7 @@ export function appendDerivedIqProfSbScorecards(
   cards: ReadonlyArray<ScoreCard>
 ): ScoreCard[] {
   const iq = _findScale(cards, "cfit.iq");
-  const prof = _findScale(cards, "profsb.total");
+  const prof = _findScale(cards, "profsb.total_job") ?? _findScale(cards, "profsb.total");
   if (!iq || !prof) {
     return [...cards];
   }

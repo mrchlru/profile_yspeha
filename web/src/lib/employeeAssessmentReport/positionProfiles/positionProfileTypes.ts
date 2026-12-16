@@ -116,6 +116,8 @@ export type PositionFitRequirementResult = {
   weight: number;
   /** Предупреждение о качестве данных ScoreCard (на процент не влияет). */
   data_warning?: string;
+  /** Справочное требование (ТЗ 0.5.4), не участвует в % и вердикте. */
+  reference_only?: boolean;
 };
 
 export type PositionFitVerdict =
