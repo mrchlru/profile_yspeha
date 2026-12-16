@@ -6,6 +6,7 @@ import {
   GoogleSheetsTestPanel,
   MyCredentialsForm,
   OpenAiTestPanel,
+  PositionFitLlmTestPanel,
 } from "@/components/admin/AdminSettingsPanels";
 import { AdminSettingsRow } from "@/components/admin/AdminSettingsRow";
 import { AdminSettingsSheet } from "@/components/admin/AdminSettingsSheet";
@@ -28,6 +29,7 @@ type SheetId =
   | "my-credentials"
   | "notifications"
   | "openai"
+  | "position-fit-llm"
   | "google"
   | "migration"
   | "orphans"
@@ -60,17 +62,20 @@ export function AdminSettingsAccessTab(): React.ReactElement {
   const [openAiConfigured, setOpenAiConfigured] = useState<boolean | null>(null);
   const [openAiOk, setOpenAiOk] = useState<boolean | null>(null);
   const [googleOk, setGoogleOk] = useState<boolean | null>(null);
+  const [positionFitLlmConfigured, setPositionFitLlmConfigured] = useState<boolean | null>(null);
+  const [positionFitLlmOk, setPositionFitLlmOk] = useState<boolean | null>(null);
 
   const loadSummaries = useCallback(async (): Promise<void> => {
     if (!isAdmin) {
       return;
     }
     try {
-      const [hrdRes, notifRes, openAiRes, googleRes] = await Promise.all([
+      const [hrdRes, notifRes, openAiRes, googleRes, positionFitRes] = await Promise.all([
         fetch("/api/admin/settings/hrd", { cache: "no-store" }),
         fetch("/api/admin/settings/notifications", { cache: "no-store" }),
         fetch("/api/admin/openai/test", { cache: "no-store" }),
         fetch("/api/admin/google-sheets/test", { cache: "no-store" }),
+        fetch("/api/admin/employee-assessment-llm/test", { cache: "no-store" }),
       ]);
       if (hrdRes.ok) {
         const body = (await hrdRes.json()) as HrdSummary;
@@ -91,9 +96,18 @@ export function AdminSettingsAccessTab(): React.ReactElement {
       } else {
         setGoogleOk(false);
       }
+      if (positionFitRes.ok) {
+        const body = (await positionFitRes.json()) as {
+          env?: { positionFit?: { hasOpenRouterKey?: boolean } };
+        };
+        const configured = body.env?.positionFit?.hasOpenRouterKey === true;
+        setPositionFitLlmConfigured(configured);
+        setPositionFitLlmOk(configured);
+      }
     } catch {
       setOpenAiConfigured(null);
       setGoogleOk(null);
+      setPositionFitLlmConfigured(null);
     }
   }, [isAdmin]);
 
@@ -116,6 +130,10 @@ export function AdminSettingsAccessTab(): React.ReactElement {
     openAiConfigured === null
   );
   const googleStatus = _connectionStatus(googleOk, googleOk === null);
+  const positionFitStatus = _connectionStatus(
+    positionFitLlmConfigured === false ? false : positionFitLlmOk,
+    positionFitLlmConfigured === null
+  );
 
   return (
     <>
@@ -174,6 +192,13 @@ export function AdminSettingsAccessTab(): React.ReactElement {
               statusLabel={openAiStatus.label}
               statusTone={openAiStatus.tone}
               onClick={() => setSheet("openai")}
+            />
+            <AdminSettingsRow
+              title="ИИ для заключений о должности"
+              subtitle="OpenRouter (Claude)"
+              statusLabel={positionFitStatus.label}
+              statusTone={positionFitStatus.tone}
+              onClick={() => setSheet("position-fit-llm")}
             />
             <AdminSettingsRow
               title="Google Таблицы"
@@ -260,6 +285,20 @@ export function AdminSettingsAccessTab(): React.ReactElement {
           onStatusChange={(ok, configured) => {
             setOpenAiOk(ok);
             setOpenAiConfigured(configured);
+          }}
+        />
+      </AdminSettingsSheet>
+
+      <AdminSettingsSheet
+        open={sheet === "position-fit-llm"}
+        title="ИИ для заключений о должности"
+        onClose={() => setSheet(null)}
+      >
+        <PositionFitLlmTestPanel
+          embedded
+          onStatusChange={(ok, configured) => {
+            setPositionFitLlmOk(ok);
+            setPositionFitLlmConfigured(configured);
           }}
         />
       </AdminSettingsSheet>

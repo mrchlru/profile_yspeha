@@ -1,10 +1,13 @@
 import { OPENAI_JSON_RESPONSE_FORMAT } from "@/lib/ai/openaiPromptPolicy";
 import {
+  POSITION_FIT_PROMPT_VERSION_PROFILE,
   readEmployeeAssessmentLlmEnvStatus,
   resolveEmployeeAssessmentLlmModel,
   resolveEmployeeAssessmentLlmProvider,
+  resolvePositionFitModel,
 } from "@/lib/llm/employeeAssessmentLlmConfig";
 import { runEmployeeAssessmentLlmCompletion } from "@/lib/llm/employeeAssessmentLlmCompletion";
+import { runPositionFitLlmCompletion } from "@/lib/llm/positionFitLlmCompletion";
 
 export type EmployeeAssessmentLlmConnectionTestResult = {
   env: ReturnType<typeof readEmployeeAssessmentLlmEnvStatus>;
@@ -20,10 +23,17 @@ export type EmployeeAssessmentLlmConnectionTestResult = {
 
 const TEST_PROMPT = "Ответь JSON: {\"ping\": \"ok\"}";
 
+export type EmployeeAssessmentLlmTestScope = "employee_report" | "position_fit";
+
 /**
  * Проверяет активный провайдер ИИ-отчёта (OpenAI или OpenRouter).
  */
-export async function runEmployeeAssessmentLlmConnectionTest(): Promise<EmployeeAssessmentLlmConnectionTestResult> {
+export async function runEmployeeAssessmentLlmConnectionTest(
+  scope: EmployeeAssessmentLlmTestScope = "employee_report"
+): Promise<EmployeeAssessmentLlmConnectionTestResult> {
+  if (scope === "position_fit") {
+    return _runPositionFitConnectionTest();
+  }
   const env = readEmployeeAssessmentLlmEnvStatus();
   const provider = resolveEmployeeAssessmentLlmProvider();
   const model = resolveEmployeeAssessmentLlmModel("analysis_a", provider);
@@ -83,6 +93,60 @@ export async function runEmployeeAssessmentLlmConnectionTest(): Promise<Employee
       provider === "openrouter"
         ? "OpenRouter отвечает (задел под Claude)"
         : "OpenAI отвечает (рабочий провайдер по умолчанию)",
+    error: null,
+    hint: null,
+  };
+}
+
+async function _runPositionFitConnectionTest(): Promise<EmployeeAssessmentLlmConnectionTestResult> {
+  const env = readEmployeeAssessmentLlmEnvStatus();
+  const model = resolvePositionFitModel();
+
+  if (!env.positionFit.hasOpenRouterKey) {
+    return {
+      env,
+      ok: false,
+      provider: "openrouter",
+      model,
+      durationMs: null,
+      reply: null,
+      message: "OpenRouter не настроен",
+      error: "Не задан ключ OpenRouter",
+      hint: "missing_api_key",
+    };
+  }
+
+  const result = await runPositionFitLlmCompletion({
+    call: "position_profile_d",
+    logKind: "position_fit_llm_test",
+    sessionRef: "connection_test",
+    promptVersion: POSITION_FIT_PROMPT_VERSION_PROFILE,
+    responseFormat: OPENAI_JSON_RESPONSE_FORMAT,
+    messages: [{ role: "user", content: TEST_PROMPT }],
+  });
+
+  if (!result.ok) {
+    return {
+      env,
+      ok: false,
+      provider: "openrouter",
+      model: result.model,
+      durationMs: result.durationMs,
+      reply: null,
+      message: "Тестовый запрос OpenRouter не прошёл",
+      error: result.error,
+      hint: result.hint,
+    };
+  }
+
+  return {
+    env,
+    ok: true,
+    provider: "openrouter",
+    model: result.model,
+    durationMs: result.durationMs,
+    reply: result.text.slice(0, 200),
+    message: "OpenRouter отвечает (заключение о должности)",
     error: null,
     hint: null,
   };

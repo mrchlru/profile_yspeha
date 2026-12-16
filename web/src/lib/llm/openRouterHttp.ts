@@ -37,7 +37,7 @@ export function openRouterRequestHeaders(apiKey: string): Record<string, string>
     "Content-Type": "application/json",
   };
   const site = process.env.OPENROUTER_HTTP_REFERER?.trim();
-  const title = process.env.OPENROUTER_APP_NAME?.trim();
+  const title = process.env.OPENROUTER_APP_NAME?.trim() || "Профиль успеха";
   if (site) {
     headers["HTTP-Referer"] = site;
   }

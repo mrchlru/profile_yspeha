@@ -56,6 +56,18 @@
 - `OPENAI_BASE_URL` (необязательно) — базовый URL API без пути `/v1/...` (по умолчанию `https://api.openai.com`). Для Timeweb/РФ: URL Railway relay, например `https://telegram-relay2-production.up.railway.app`.
 - `OPENAI_RELAY_SECRET` (нужен при relay) — `relay_secret` tenant'а в `RELAY_TENANTS` на relay; уходит как заголовок `X-Relay-Secret`.
 
+### OpenRouter — заключение о соответствии должности
+
+| Переменная | Назначение |
+|------------|------------|
+| `OPENROUTER_API_KEY` | Ключ OpenRouter (только сервер); без `NEXT_PUBLIC_` |
+| `POSITION_FIT_MODEL` | Модель для вызовов `position_profile_d` и `position_report_e`; по умолчанию см. `OPENROUTER_DEFAULT_MODEL_OPUS` в `employeeAssessmentLlmConfig.ts` |
+| `OPENROUTER_BASE_URL` | По умолчанию `https://openrouter.ai/api` |
+| `OPENROUTER_HTTP_REFERER` | Опционально для статистики OpenRouter |
+| `OPENROUTER_APP_NAME` | Заголовок `X-Title`; по умолчанию «Профиль успеха» |
+
+Вызовы заключения о должности **всегда** идут через OpenRouter; при отсутствии ключа — ошибка «Не задан ключ OpenRouter».
+
 ### Брендинг PDF и Word-экспорта отчётов
 
 | Переменная | Назначение |

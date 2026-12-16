@@ -3,8 +3,31 @@ import { resolveOpenAiChatModel } from "@/lib/ai/openaiHttp";
 /** Поставщик LLM для ИИ-отчёта по оценке сотрудника (ТЗ §7). */
 export type EmployeeAssessmentLlmProvider = "openai" | "openrouter";
 
-/** Три вызова конвейера: A — профиль, B — соответствие должности, C — аудит согласованности. */
-export type EmployeeAssessmentLlmCall = "analysis_a" | "fit_b" | "consistency_c";
+/** Конвейер ИИ-отчёта и заключения о должности (ТЗ этап 1). */
+export type EmployeeAssessmentLlmCall =
+  | "analysis_a"
+  | "fit_b"
+  | "consistency_c"
+  | "position_profile_d"
+  | "position_report_e";
+
+export type PositionFitLlmCall = "position_profile_d" | "position_report_e";
+
+type EmployeeAssessmentReportLlmCall = Exclude<EmployeeAssessmentLlmCall, PositionFitLlmCall>;
+
+export const POSITION_FIT_PROMPT_VERSION_PROFILE = "position.profile_d.v1" as const;
+export const POSITION_FIT_PROMPT_VERSION_REPORT = "position.report_e.v1" as const;
+
+const POSITION_FIT_LLM_CALLS: ReadonlySet<PositionFitLlmCall> = new Set([
+  "position_profile_d",
+  "position_report_e",
+]);
+
+export function isPositionFitLlmCall(
+  call: EmployeeAssessmentLlmCall
+): call is PositionFitLlmCall {
+  return POSITION_FIT_LLM_CALLS.has(call as PositionFitLlmCall);
+}
 
 export const EMPLOYEE_ASSESSMENT_PROMPT_VERSION = "report.system.v1" as const;
 
@@ -16,6 +39,18 @@ export const OPENROUTER_DEFAULT_MODEL_SONNET = "anthropic/claude-sonnet-4.5" as 
  * Активный провайдер: по умолчанию OpenAI (ChatGPT). OpenRouter — когда задан ключ и
  * `EMPLOYEE_ASSESSMENT_LLM_PROVIDER=openrouter`.
  */
+/**
+ * Провайдер для конкретного вызова: заключение о должности — только OpenRouter.
+ */
+export function resolveEmployeeAssessmentLlmProviderForCall(
+  call: EmployeeAssessmentLlmCall
+): EmployeeAssessmentLlmProvider {
+  if (isPositionFitLlmCall(call)) {
+    return "openrouter";
+  }
+  return resolveEmployeeAssessmentLlmProvider();
+}
+
 export function resolveEmployeeAssessmentLlmProvider(): EmployeeAssessmentLlmProvider {
   const raw = process.env.EMPLOYEE_ASSESSMENT_LLM_PROVIDER?.trim().toLowerCase();
   if (raw === "openrouter" && Boolean(process.env.OPENROUTER_API_KEY?.trim())) {
@@ -35,17 +70,26 @@ export function readEmployeeAssessmentLlmProviderPreference(): EmployeeAssessmen
 /**
  * Модель для конкретного вызова с учётом провайдера.
  */
-export function resolveEmployeeAssessmentLlmModel(
-  call: EmployeeAssessmentLlmCall,
-  provider: EmployeeAssessmentLlmProvider = resolveEmployeeAssessmentLlmProvider()
-): string {
-  if (provider === "openrouter") {
-    return _resolveOpenRouterModel(call);
-  }
-  return _resolveOpenAiModel(call);
+/** Модель OpenRouter для ДИ → профиль и текст заключения (общая). */
+export function resolvePositionFitModel(): string {
+  return process.env.POSITION_FIT_MODEL?.trim() ?? OPENROUTER_DEFAULT_MODEL_OPUS;
 }
 
-function _resolveOpenAiModel(call: EmployeeAssessmentLlmCall): string {
+export function resolveEmployeeAssessmentLlmModel(
+  call: EmployeeAssessmentLlmCall,
+  provider: EmployeeAssessmentLlmProvider = resolveEmployeeAssessmentLlmProviderForCall(call)
+): string {
+  if (isPositionFitLlmCall(call)) {
+    return resolvePositionFitModel();
+  }
+  const reportCall = call as EmployeeAssessmentReportLlmCall;
+  if (provider === "openrouter") {
+    return _resolveOpenRouterModel(reportCall);
+  }
+  return _resolveOpenAiModel(reportCall);
+}
+
+function _resolveOpenAiModel(call: EmployeeAssessmentReportLlmCall): string {
   const shared = process.env.EMPLOYEE_ASSESSMENT_OPENAI_MODEL?.trim();
   if (shared) {
     return shared;
@@ -61,7 +105,7 @@ function _resolveOpenAiModel(call: EmployeeAssessmentLlmCall): string {
   return resolveOpenAiChatModel();
 }
 
-function _resolveOpenRouterModel(call: EmployeeAssessmentLlmCall): string {
+function _resolveOpenRouterModel(call: EmployeeAssessmentReportLlmCall): string {
   const shared = process.env.EMPLOYEE_ASSESSMENT_OPENROUTER_MODEL?.trim();
   if (shared) {
     return shared;
@@ -99,6 +143,12 @@ export type EmployeeAssessmentLlmEnvStatus = {
     modelB: string;
     modelC: string;
   };
+  positionFit: {
+    hasOpenRouterKey: boolean;
+    model: string;
+    promptProfileVersion: typeof POSITION_FIT_PROMPT_VERSION_PROFILE;
+    promptReportVersion: typeof POSITION_FIT_PROMPT_VERSION_REPORT;
+  };
   promptVersion: typeof EMPLOYEE_ASSESSMENT_PROMPT_VERSION;
 };
 
@@ -124,6 +174,12 @@ export function readEmployeeAssessmentLlmEnvStatus(): EmployeeAssessmentLlmEnvSt
       modelA: resolveEmployeeAssessmentLlmModel("analysis_a", "openrouter"),
       modelB: resolveEmployeeAssessmentLlmModel("fit_b", "openrouter"),
       modelC: resolveEmployeeAssessmentLlmModel("consistency_c", "openrouter"),
+    },
+    positionFit: {
+      hasOpenRouterKey: Boolean(process.env.OPENROUTER_API_KEY?.trim()),
+      model: resolvePositionFitModel(),
+      promptProfileVersion: POSITION_FIT_PROMPT_VERSION_PROFILE,
+      promptReportVersion: POSITION_FIT_PROMPT_VERSION_REPORT,
     },
     promptVersion: EMPLOYEE_ASSESSMENT_PROMPT_VERSION,
   };

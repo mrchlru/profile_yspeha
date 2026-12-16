@@ -402,3 +402,141 @@ export function OpenAiTestPanel({
     </div>
   );
 }
+
+type PositionFitLlmEnv = {
+  positionFit: {
+    hasOpenRouterKey: boolean;
+    model: string;
+    promptProfileVersion: string;
+    promptReportVersion: string;
+  };
+};
+
+type PositionFitLlmTestResponse = {
+  ok: boolean;
+  message: string;
+  model: string;
+  durationMs: number | null;
+  error: string | null;
+  env: PositionFitLlmEnv;
+};
+
+export type PositionFitLlmTestPanelProps = {
+  embedded?: boolean;
+  onStatusChange?: (ok: boolean, keyConfigured: boolean) => void;
+};
+
+/**
+ * Статус OpenRouter для заключения о соответствии должности (ТЗ этап 1).
+ */
+export function PositionFitLlmTestPanel({
+  onStatusChange,
+}: PositionFitLlmTestPanelProps): React.ReactElement {
+  const [busy, setBusy] = useState(false);
+  const [env, setEnv] = useState<PositionFitLlmEnv | null>(null);
+  const [result, setResult] = useState<PositionFitLlmTestResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [lastChecked, setLastChecked] = useState<string | null>(null);
+
+  useEffect(() => {
+    void loadEnvStatus();
+  }, []);
+
+  async function loadEnvStatus(): Promise<void> {
+    try {
+      const res = await fetch("/api/admin/employee-assessment-llm/test", { cache: "no-store" });
+      const body = (await res.json()) as { env?: PositionFitLlmEnv };
+      if (res.ok && body.env) {
+        setEnv(body.env);
+        const configured = body.env.positionFit.hasOpenRouterKey;
+        onStatusChange?.(configured, configured);
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
+  async function checkConnection(): Promise<void> {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/admin/employee-assessment-llm/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scope: "position_fit" }),
+      });
+      const body = (await res.json()) as PositionFitLlmTestResponse | { error?: string };
+      if ("error" in body && body.error && !("ok" in body)) {
+        setError(body.error);
+        onStatusChange?.(false, env?.positionFit.hasOpenRouterKey ?? false);
+        return;
+      }
+      const typed = body as PositionFitLlmTestResponse;
+      setResult(typed);
+      setEnv(typed.env);
+      setLastChecked(new Date().toISOString());
+      onStatusChange?.(typed.ok, typed.env.positionFit.hasOpenRouterKey);
+    } catch {
+      setError("Сеть недоступна. Попробуйте ещё раз.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const keyConfigured = env?.positionFit.hasOpenRouterKey ?? false;
+  const statusLabel = result?.ok ? "Подключено" : result ? "Ошибка" : keyConfigured ? "Ключ задан" : "Не настроено";
+
+  return (
+    <div className="space-y-4">
+      <p className={`text-[14px] ${adminPanelMutedTextClass}`}>
+        OpenRouter:{" "}
+        <span className="font-medium text-[var(--admin-text)]">
+          {keyConfigured ? "ключ задан" : "ключ не задан"}
+        </span>
+      </p>
+      {env ? (
+        <p className={`text-[14px] ${adminPanelMutedTextClass}`}>
+          Модель: <span className="font-medium text-[var(--admin-text)]">{env.positionFit.model}</span>
+        </p>
+      ) : null}
+      <p className={`text-[14px] ${adminPanelMutedTextClass}`}>
+        Статус проверки:{" "}
+        <span className="font-medium text-[var(--admin-text)]">{statusLabel}</span>
+        {lastChecked ? (
+          <span className="block text-[13px]">
+            Проверено {formatAdminDateTimeShort(lastChecked)}
+          </span>
+        ) : null}
+      </p>
+
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => void checkConnection()}
+        className={adminSecondaryMutedButtonClass}
+      >
+        {busy ? "Проверка…" : "Проверить связь"}
+      </button>
+
+      {error ? (
+        <p className="text-sm font-medium text-red-700/90" role="alert">
+          {error}
+        </p>
+      ) : null}
+
+      {result?.message && !error ? (
+        <p className={`text-[14px] ${adminPanelMutedTextClass}`}>{result.message}</p>
+      ) : null}
+      {result?.error && !error ? (
+        <p className={`text-[13px] ${adminPanelMutedTextClass}`}>{result.error}</p>
+      ) : null}
+
+      {!keyConfigured ? (
+        <p className={`text-[13px] ${adminPanelMutedTextClass}`}>
+          Задайте OPENROUTER_API_KEY на сервере. Модель по умолчанию — Claude Opus
+          (POSITION_FIT_MODEL необязательно).
+        </p>
+      ) : null}
+    </div>
+  );
+}

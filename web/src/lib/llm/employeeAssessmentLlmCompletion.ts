@@ -9,9 +9,13 @@ import {
 } from "@/lib/ai/openaiHttp";
 import {
   type EmployeeAssessmentLlmCall,
+  isPositionFitLlmCall,
+  POSITION_FIT_PROMPT_VERSION_PROFILE,
+  POSITION_FIT_PROMPT_VERSION_REPORT,
   resolveEmployeeAssessmentLlmModel,
-  resolveEmployeeAssessmentLlmProvider,
+  resolveEmployeeAssessmentLlmProviderForCall,
 } from "@/lib/llm/employeeAssessmentLlmConfig";
+import { runPositionFitLlmCompletion } from "@/lib/llm/positionFitLlmCompletion";
 import {
   buildOpenRouterChatRequestBody,
   openRouterChatCompletionsUrl,
@@ -57,7 +61,39 @@ const MAX_RETRIES = 2;
 export async function runEmployeeAssessmentLlmCompletion(
   input: EmployeeAssessmentLlmCompletionInput
 ): Promise<EmployeeAssessmentLlmCompletionResult> {
-  const provider = resolveEmployeeAssessmentLlmProvider();
+  if (isPositionFitLlmCall(input.call)) {
+    const routed = await runPositionFitLlmCompletion({
+      call: input.call,
+      messages: input.messages,
+      responseFormat: input.responseFormat,
+      promptVersion:
+        input.call === "position_profile_d"
+          ? POSITION_FIT_PROMPT_VERSION_PROFILE
+          : POSITION_FIT_PROMPT_VERSION_REPORT,
+      sessionRef: input.sessionRef,
+      logKind: input.logKind,
+    });
+    if (!routed.ok) {
+      return {
+        ok: false,
+        provider: "openrouter",
+        model: routed.model,
+        durationMs: routed.durationMs,
+        httpStatus: routed.meta.httpStatus,
+        error: routed.error,
+        hint: routed.hint,
+      };
+    }
+    return {
+      ok: true,
+      text: routed.text,
+      provider: "openrouter",
+      model: routed.model,
+      durationMs: routed.durationMs,
+    };
+  }
+
+  const provider = resolveEmployeeAssessmentLlmProviderForCall(input.call);
   const model = resolveEmployeeAssessmentLlmModel(input.call, provider);
 
   const apiKey =
@@ -66,7 +102,8 @@ export async function runEmployeeAssessmentLlmCompletion(
       : process.env.OPENAI_API_KEY?.trim() ?? "";
 
   if (!apiKey) {
-    const missing = provider === "openrouter" ? "OPENROUTER_API_KEY" : "OPENAI_API_KEY";
+    const missing =
+      provider === "openrouter" ? "OPENROUTER_API_KEY" : "OPENAI_API_KEY";
     screeningServerLog(input.logKind, "skipped_no_api_key", {
       call: input.call,
       provider,
