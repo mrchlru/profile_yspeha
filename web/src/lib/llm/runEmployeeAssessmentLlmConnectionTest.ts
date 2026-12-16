@@ -12,7 +12,7 @@ import { runPositionFitLlmCompletion } from "@/lib/llm/positionFitLlmCompletion"
 export type EmployeeAssessmentLlmConnectionTestResult = {
   env: ReturnType<typeof readEmployeeAssessmentLlmEnvStatus>;
   ok: boolean;
-  provider: "openai" | "openrouter";
+  provider: "openai" | "openrouter" | "teamorouter";
   model: string;
   durationMs: number | null;
   reply: string | null;
@@ -26,7 +26,7 @@ const TEST_PROMPT = "Ответь JSON: {\"ping\": \"ok\"}";
 export type EmployeeAssessmentLlmTestScope = "employee_report" | "position_fit";
 
 /**
- * Проверяет активный провайдер ИИ-отчёта (OpenAI или OpenRouter).
+ * Проверяет активный провайдер ИИ-отчёта (OpenAI или OpenRouter) либо TeamoRouter для должности.
  */
 export async function runEmployeeAssessmentLlmConnectionTest(
   scope: EmployeeAssessmentLlmTestScope = "employee_report"
@@ -102,16 +102,16 @@ async function _runPositionFitConnectionTest(): Promise<EmployeeAssessmentLlmCon
   const env = readEmployeeAssessmentLlmEnvStatus();
   const model = resolvePositionFitModel();
 
-  if (!env.positionFit.hasOpenRouterKey) {
+  if (!env.positionFit.hasTeamoRouterKey) {
     return {
       env,
       ok: false,
-      provider: "openrouter",
+      provider: "teamorouter",
       model,
       durationMs: null,
       reply: null,
-      message: "OpenRouter не настроен",
-      error: "Не задан ключ OpenRouter",
+      message: "TeamoRouter не настроен",
+      error: "Не задан ключ TeamoRouter",
       hint: "missing_api_key",
     };
   }
@@ -129,11 +129,11 @@ async function _runPositionFitConnectionTest(): Promise<EmployeeAssessmentLlmCon
     return {
       env,
       ok: false,
-      provider: "openrouter",
+      provider: "teamorouter",
       model: result.model,
       durationMs: result.durationMs,
       reply: null,
-      message: "Тестовый запрос OpenRouter не прошёл",
+      message: "Тестовый запрос TeamoRouter не прошёл",
       error: result.error,
       hint: result.hint,
     };
@@ -142,11 +142,11 @@ async function _runPositionFitConnectionTest(): Promise<EmployeeAssessmentLlmCon
   return {
     env,
     ok: true,
-    provider: "openrouter",
+    provider: "teamorouter",
     model: result.model,
     durationMs: result.durationMs,
     reply: result.text.slice(0, 200),
-    message: "OpenRouter отвечает (заключение о должности)",
+    message: "TeamoRouter отвечает (заключение о должности)",
     error: null,
     hint: null,
   };

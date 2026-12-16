@@ -12,11 +12,11 @@ import {
 } from "@/lib/llm/employeeAssessmentLlmConfig";
 import type { PositionFitLlmCallMeta } from "@/lib/llm/positionFitLlmTypes";
 import {
-  buildOpenRouterChatRequestBody,
-  openRouterChatCompletionsUrl,
-  openRouterFetch,
-  openRouterRequestHeaders,
-} from "@/lib/llm/openRouterHttp";
+  buildTeamoRouterChatRequestBody,
+  teamoRouterChatCompletionsUrl,
+  teamoRouterFetch,
+  teamoRouterRequestHeaders,
+} from "@/lib/llm/teamoRouterHttp";
 import { screeningServerLog } from "@/lib/logging/screeningServerLog";
 
 const POSITION_FIT_TEMPERATURE = 0.2;
@@ -55,17 +55,17 @@ export type PositionFitJsonParseResult<T> =
   | { ok: false; error: string };
 
 /**
- * Вызов OpenRouter для заключения о должности (только Claude через OpenRouter).
+ * Вызов TeamoRouter для заключения о должности (Claude Opus через OpenAI-compatible API).
  */
 export async function runPositionFitLlmCompletion(
   input: PositionFitLlmCompletionInput
 ): Promise<PositionFitLlmCompletionResult> {
   const provider = resolveEmployeeAssessmentLlmProviderForCall(input.call);
-  if (provider !== "openrouter" || !isPositionFitLlmCall(input.call)) {
+  if (provider !== "teamorouter" || !isPositionFitLlmCall(input.call)) {
     throw new Error("runPositionFitLlmCompletion: invalid call");
   }
-  const model = resolveEmployeeAssessmentLlmModel(input.call, "openrouter");
-  const apiKey = process.env.OPENROUTER_API_KEY?.trim() ?? "";
+  const model = resolveEmployeeAssessmentLlmModel(input.call, "teamorouter");
+  const apiKey = process.env.TEAMOROUTER_API_KEY?.trim() ?? "";
   const baseMeta = {
     call: input.call,
     model,
@@ -80,7 +80,7 @@ export async function runPositionFitLlmCompletion(
       durationMs: 0,
       status: "error",
       httpStatus: null,
-      error: "Не задан ключ OpenRouter",
+      error: "Не задан ключ TeamoRouter",
     };
     screeningServerLog(input.logKind, "skipped_no_api_key", {
       call: input.call,
@@ -90,14 +90,14 @@ export async function runPositionFitLlmCompletion(
       ok: false,
       model,
       durationMs: 0,
-      error: "Не задан ключ OpenRouter",
+      error: "Не задан ключ TeamoRouter",
       hint: "missing_api_key",
       meta,
     };
   }
 
   const body = JSON.stringify(
-    buildOpenRouterChatRequestBody({
+    buildTeamoRouterChatRequestBody({
       model,
       messages: input.messages,
       responseFormat: input.responseFormat,
@@ -105,7 +105,7 @@ export async function runPositionFitLlmCompletion(
       maxCompletionTokens: POSITION_FIT_MAX_COMPLETION_TOKENS,
     })
   );
-  const headers = openRouterRequestHeaders(apiKey);
+  const headers = teamoRouterRequestHeaders(apiKey);
   const started = Date.now();
   let lastStatus: number | null = null;
   let lastSnippet = "";
@@ -115,7 +115,7 @@ export async function runPositionFitLlmCompletion(
       await _sleep(RETRY_DELAYS_MS[attempt - 1] ?? 15_000);
     }
     try {
-      const res = await openRouterFetch(openRouterChatCompletionsUrl(), {
+      const res = await teamoRouterFetch(teamoRouterChatCompletionsUrl(), {
         method: "POST",
         headers,
         body,

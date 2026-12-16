@@ -405,7 +405,7 @@ export function OpenAiTestPanel({
 
 type PositionFitLlmEnv = {
   positionFit: {
-    hasOpenRouterKey: boolean;
+    hasTeamoRouterKey: boolean;
     model: string;
     promptProfileVersion: string;
     promptReportVersion: string;
@@ -427,7 +427,7 @@ export type PositionFitLlmTestPanelProps = {
 };
 
 /**
- * Статус OpenRouter для заключения о соответствии должности (ТЗ этап 1).
+ * Статус TeamoRouter для заключения о соответствии должности (ТЗ этап 1).
  */
 export function PositionFitLlmTestPanel({
   onStatusChange,
@@ -448,7 +448,7 @@ export function PositionFitLlmTestPanel({
       const body = (await res.json()) as { env?: PositionFitLlmEnv };
       if (res.ok && body.env) {
         setEnv(body.env);
-        const configured = body.env.positionFit.hasOpenRouterKey;
+        const configured = body.env.positionFit.hasTeamoRouterKey;
         onStatusChange?.(configured, configured);
       }
     } catch {
@@ -468,14 +468,14 @@ export function PositionFitLlmTestPanel({
       const body = (await res.json()) as PositionFitLlmTestResponse | { error?: string };
       if ("error" in body && body.error && !("ok" in body)) {
         setError(body.error);
-        onStatusChange?.(false, env?.positionFit.hasOpenRouterKey ?? false);
+        onStatusChange?.(false, env?.positionFit.hasTeamoRouterKey ?? false);
         return;
       }
       const typed = body as PositionFitLlmTestResponse;
       setResult(typed);
       setEnv(typed.env);
       setLastChecked(new Date().toISOString());
-      onStatusChange?.(typed.ok, typed.env.positionFit.hasOpenRouterKey);
+      onStatusChange?.(typed.ok, typed.env.positionFit.hasTeamoRouterKey);
     } catch {
       setError("Сеть недоступна. Попробуйте ещё раз.");
     } finally {
@@ -483,13 +483,13 @@ export function PositionFitLlmTestPanel({
     }
   }
 
-  const keyConfigured = env?.positionFit.hasOpenRouterKey ?? false;
+  const keyConfigured = env?.positionFit.hasTeamoRouterKey ?? false;
   const statusLabel = result?.ok ? "Подключено" : result ? "Ошибка" : keyConfigured ? "Ключ задан" : "Не настроено";
 
   return (
     <div className="space-y-4">
       <p className={`text-[14px] ${adminPanelMutedTextClass}`}>
-        OpenRouter:{" "}
+        TeamoRouter:{" "}
         <span className="font-medium text-[var(--admin-text)]">
           {keyConfigured ? "ключ задан" : "ключ не задан"}
         </span>
@@ -533,8 +533,8 @@ export function PositionFitLlmTestPanel({
 
       {!keyConfigured ? (
         <p className={`text-[13px] ${adminPanelMutedTextClass}`}>
-          Задайте OPENROUTER_API_KEY на сервере. Модель по умолчанию — Claude Opus
-          (POSITION_FIT_MODEL необязательно).
+          Задайте TEAMOROUTER_API_KEY на сервере. Модель по умолчанию — Claude Opus 5.5
+          (`claude-opus-5-5`; POSITION_FIT_MODEL необязательно).
         </p>
       ) : null}
     </div>

@@ -39,13 +39,13 @@ export type EmployeeAssessmentLlmCompletionResult =
   | {
       ok: true;
       text: string;
-      provider: "openai" | "openrouter";
+      provider: "openai" | "openrouter" | "teamorouter";
       model: string;
       durationMs: number;
     }
   | {
       ok: false;
-      provider: "openai" | "openrouter";
+      provider: "openai" | "openrouter" | "teamorouter";
       model: string;
       durationMs: number;
       httpStatus: number | null;
@@ -76,7 +76,7 @@ export async function runEmployeeAssessmentLlmCompletion(
     if (!routed.ok) {
       return {
         ok: false,
-        provider: "openrouter",
+        provider: "teamorouter",
         model: routed.model,
         durationMs: routed.durationMs,
         httpStatus: routed.meta.httpStatus,
@@ -87,7 +87,7 @@ export async function runEmployeeAssessmentLlmCompletion(
     return {
       ok: true,
       text: routed.text,
-      provider: "openrouter",
+      provider: "teamorouter",
       model: routed.model,
       durationMs: routed.durationMs,
     };

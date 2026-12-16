@@ -98,9 +98,9 @@ export function AdminSettingsAccessTab(): React.ReactElement {
       }
       if (positionFitRes.ok) {
         const body = (await positionFitRes.json()) as {
-          env?: { positionFit?: { hasOpenRouterKey?: boolean } };
+          env?: { positionFit?: { hasTeamoRouterKey?: boolean } };
         };
-        const configured = body.env?.positionFit?.hasOpenRouterKey === true;
+        const configured = body.env?.positionFit?.hasTeamoRouterKey === true;
         setPositionFitLlmConfigured(configured);
         setPositionFitLlmOk(configured);
       }
@@ -195,7 +195,7 @@ export function AdminSettingsAccessTab(): React.ReactElement {
             />
             <AdminSettingsRow
               title="ИИ для заключений о должности"
-              subtitle="OpenRouter (Claude)"
+              subtitle="TeamoRouter (Claude Opus 5.5)"
               statusLabel={positionFitStatus.label}
               statusTone={positionFitStatus.tone}
               onClick={() => setSheet("position-fit-llm")}

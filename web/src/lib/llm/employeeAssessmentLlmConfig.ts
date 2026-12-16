@@ -1,7 +1,7 @@
 import { resolveOpenAiChatModel } from "@/lib/ai/openaiHttp";
 
 /** Поставщик LLM для ИИ-отчёта по оценке сотрудника (ТЗ §7). */
-export type EmployeeAssessmentLlmProvider = "openai" | "openrouter";
+export type EmployeeAssessmentLlmProvider = "openai" | "openrouter" | "teamorouter";
 
 /** Конвейер ИИ-отчёта и заключения о должности (ТЗ этап 1). */
 export type EmployeeAssessmentLlmCall =
@@ -31,22 +31,25 @@ export function isPositionFitLlmCall(
 
 export const EMPLOYEE_ASSESSMENT_PROMPT_VERSION = "report.system.v1" as const;
 
-/** Slug в OpenRouter; при появлении claude-opus-5-5 в каталоге — задать через env. */
+/** Модели OpenRouter для старого конвейера ИИ-отчёта (analysis/fit/consistency). */
 export const OPENROUTER_DEFAULT_MODEL_OPUS = "anthropic/claude-opus-4.5" as const;
 export const OPENROUTER_DEFAULT_MODEL_SONNET = "anthropic/claude-sonnet-4.5" as const;
+
+/** Claude Opus 5.5 в каталоге TeamoRouter (OpenAI-compatible). */
+export const TEAMOROUTER_DEFAULT_MODEL_OPUS = "claude-opus-5-5" as const;
 
 /**
  * Активный провайдер: по умолчанию OpenAI (ChatGPT). OpenRouter — когда задан ключ и
  * `EMPLOYEE_ASSESSMENT_LLM_PROVIDER=openrouter`.
  */
 /**
- * Провайдер для конкретного вызова: заключение о должности — только OpenRouter.
+ * Провайдер для конкретного вызова: заключение о должности — только TeamoRouter.
  */
 export function resolveEmployeeAssessmentLlmProviderForCall(
   call: EmployeeAssessmentLlmCall
 ): EmployeeAssessmentLlmProvider {
   if (isPositionFitLlmCall(call)) {
-    return "openrouter";
+    return "teamorouter";
   }
   return resolveEmployeeAssessmentLlmProvider();
 }
@@ -70,16 +73,16 @@ export function readEmployeeAssessmentLlmProviderPreference(): EmployeeAssessmen
 /**
  * Модель для конкретного вызова с учётом провайдера.
  */
-/** Модель OpenRouter для ДИ → профиль и текст заключения (общая). */
+/** Модель TeamoRouter для ДИ → профиль и текст заключения (общая). */
 export function resolvePositionFitModel(): string {
-  return process.env.POSITION_FIT_MODEL?.trim() ?? OPENROUTER_DEFAULT_MODEL_OPUS;
+  return process.env.POSITION_FIT_MODEL?.trim() ?? TEAMOROUTER_DEFAULT_MODEL_OPUS;
 }
 
 export function resolveEmployeeAssessmentLlmModel(
   call: EmployeeAssessmentLlmCall,
   provider: EmployeeAssessmentLlmProvider = resolveEmployeeAssessmentLlmProviderForCall(call)
 ): string {
-  if (isPositionFitLlmCall(call)) {
+  if (isPositionFitLlmCall(call) || provider === "teamorouter") {
     return resolvePositionFitModel();
   }
   const reportCall = call as EmployeeAssessmentReportLlmCall;
@@ -144,7 +147,8 @@ export type EmployeeAssessmentLlmEnvStatus = {
     modelC: string;
   };
   positionFit: {
-    hasOpenRouterKey: boolean;
+    hasTeamoRouterKey: boolean;
+    baseUrlHost: string | null;
     model: string;
     promptProfileVersion: typeof POSITION_FIT_PROMPT_VERSION_PROFILE;
     promptReportVersion: typeof POSITION_FIT_PROMPT_VERSION_REPORT;
@@ -159,6 +163,8 @@ export function readEmployeeAssessmentLlmEnvStatus(): EmployeeAssessmentLlmEnvSt
   const preference = readEmployeeAssessmentLlmProviderPreference();
   const active = resolveEmployeeAssessmentLlmProvider();
   const orBase = process.env.OPENROUTER_BASE_URL?.trim() || "https://openrouter.ai/api";
+  const teamoBase =
+    process.env.TEAMOROUTER_BASE_URL?.trim() || "https://api.teamorouter.com/v1";
   return {
     providerPreference: preference,
     providerActive: active,
@@ -176,7 +182,8 @@ export function readEmployeeAssessmentLlmEnvStatus(): EmployeeAssessmentLlmEnvSt
       modelC: resolveEmployeeAssessmentLlmModel("consistency_c", "openrouter"),
     },
     positionFit: {
-      hasOpenRouterKey: Boolean(process.env.OPENROUTER_API_KEY?.trim()),
+      hasTeamoRouterKey: Boolean(process.env.TEAMOROUTER_API_KEY?.trim()),
+      baseUrlHost: _extractUrlHost(teamoBase),
       model: resolvePositionFitModel(),
       promptProfileVersion: POSITION_FIT_PROMPT_VERSION_PROFILE,
       promptReportVersion: POSITION_FIT_PROMPT_VERSION_REPORT,

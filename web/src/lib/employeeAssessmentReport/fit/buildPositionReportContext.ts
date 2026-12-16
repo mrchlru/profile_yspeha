@@ -97,7 +97,12 @@ export function buildPositionReportContext(input: {
     };
   });
 
-  const otherIndicators: PositionReportContext["other_indicators"] = [];
+  const otherIndicators: Array<{
+    quality: string;
+    value: string;
+    level: string;
+    norm: string | null;
+  }> = [];
   for (const card of input.scorecards) {
     for (const scale of card.scales) {
       if (usedEvidence.has(scale.evidence_id) || isPositionFitReferenceOnlyEvidence(scale.evidence_id)) {

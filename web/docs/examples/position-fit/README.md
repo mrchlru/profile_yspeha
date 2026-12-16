@@ -1,8 +1,6 @@
 # Эталон заключения о соответствии должности
 
-Ожидаемый файл эталона (ТЗ этап 6): `Polushkin_sootvetstvie_upravlyayushchiy_v2.docx`.
-
-Положите копию сюда, когда файл будет доступен — по нему сверяют оформление PDF и Word.
+- `Polushkin_sootvetstvie_upravlyayushchiy_v2.docx` — эталон оформления PDF/Word (ТЗ этап 6, сценарий 9).
 
 Текущая реализация:
 

@@ -1,4 +1,4 @@
-import type { BuildOpenAiChatRequestBodyInput, OpenAiChatMessage } from "@/lib/ai/openaiHttp";
+import type { BuildOpenAiChatRequestBodyInput } from "@/lib/ai/openaiHttp";
 import { buildOpenAiChatRequestBody } from "@/lib/ai/openaiHttp";
 
 /**

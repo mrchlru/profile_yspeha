@@ -35,7 +35,7 @@ export type EmployeeAssessmentAnalysisInput = {
 export type EmployeeAssessmentAnalysisResult = {
   ok: true;
   report: EmployeeAssessmentAiReportV1;
-  provider: "openai" | "openrouter";
+  provider: "openai" | "openrouter" | "teamorouter";
   model: string;
   promptVersion: typeof EMPLOYEE_ASSESSMENT_PROMPT_VERSION;
 } | {
