@@ -11,10 +11,7 @@ import {
   buildPositionFitRequirementsChartSvg,
   rasterizePositionFitChartPng,
 } from "@/lib/employeeAssessmentReport/fit/positionFitRequirementsChart";
-import {
-  positionFitRequirementStatusRu,
-  positionFitVerdictColorHex,
-} from "@/lib/employeeAssessmentReport/fit/positionFitVerdictLabels";
+import { positionFitVerdictColorHex } from "@/lib/employeeAssessmentReport/fit/positionFitVerdictLabels";
 import { embedCyrillicFont, resolveReportFontsDir } from "@/lib/report/figmaReportPdfShell";
 
 const PAGE_W = 595;
@@ -40,10 +37,11 @@ export async function generatePositionFitReportPdfBuffer(
   writer.text("Заключение о соответствии должности", 16, true, COLOR_HEADING);
   writer.text(`Кандидат на должность «${doc.header.positionTitle}»`);
   writer.text(`ФИО: ${doc.header.personDisplayName}`);
+  writer.text(`Должность: ${doc.header.positionTitle}`);
   writer.text(`Основание: ${doc.header.sourceBasis}`);
-  writer.text(
-    `Тестирование: ${doc.header.testedAtLabel ?? "—"} · Отчёт: ${doc.header.reportDateLabel} · v${String(doc.header.positionVersion)}`
-  );
+  writer.text(`Дата тестирования: ${doc.header.testedAtLabel ?? "—"}`);
+  writer.text(`Дата отчёта: ${doc.header.reportDateLabel}`);
+  writer.text(`Версия профиля: v${String(doc.header.positionVersion)}`);
   writer.gap(8);
   writer.verdictBanner({
     percentLabel:
@@ -90,9 +88,9 @@ export async function generatePositionFitReportPdfBuffer(
     const image = await pdf.embedPng(png);
     writer.image(image, CONTENT_W);
   }
-  for (const row of doc.fit.requirements) {
+  for (const row of doc.requirementTableRows) {
     writer.text(
-      `• ${row.label} (${row.weight >= 3 ? "обяз." : "жел."}) — ${positionFitRequirementStatusRu(row.status)}: ${row.comment}`
+      `• ${row.label} · ${row.type} · вес ${String(row.weight)} · норма: ${row.norm} · ${row.result} — ${row.status}`
     );
   }
   writer.section("4. Недостатки");
@@ -117,8 +115,12 @@ export async function generatePositionFitReportPdfBuffer(
   writer.text(`Не работает: ${doc.ai.motivation.not_works}`);
   writer.text(`Обязательно: ${doc.ai.motivation.must}`);
   writer.section("7. Недостающие данные");
+  writer.text("Что не оценено / Зачем по ДИ / Что дать пройти", 10, true);
   for (const row of doc.ai.missing) {
-    writer.text(`• ${row.requirement_id}: ${row.why} · ${row.what_to_pass}`);
+    writer.text(`• ${row.requirement_id} | ${row.why} | ${row.what_to_pass}`);
+  }
+  if (doc.ai.missing.length === 0) {
+    writer.text("Нет незакрытых требований без данных.");
   }
   writer.section("8. Как рассчитан результат");
   writer.text(doc.calculationText);

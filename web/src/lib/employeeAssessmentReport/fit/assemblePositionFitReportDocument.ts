@@ -27,6 +27,17 @@ import type { ScoreCard } from "@/lib/employeeAssessmentReport/types/scoreCardTy
 import { positionProfileV2ToV1 } from "@/lib/positionProfiles/positionProfileV2ToV1";
 import { getPositionProfileVersionRecord } from "@/lib/positionProfiles/positionProfileRepository";
 
+export type PositionFitRequirementTableRow = {
+  id: string;
+  label: string;
+  type: string;
+  weight: number;
+  norm: string;
+  result: string;
+  status: string;
+  statusCode: string;
+};
+
 export type PositionFitReportDocument = {
   header: {
     personDisplayName: string;
@@ -41,6 +52,7 @@ export type PositionFitReportDocument = {
   verdictLabel: string;
   scorecards: ReadonlyArray<ScoreCard>;
   chartRows: ReadonlyArray<PositionFitChartRow>;
+  requirementTableRows: ReadonlyArray<PositionFitRequirementTableRow>;
   coverageLine: string;
   calculationText: string;
   dutyMatrix: ReadonlyArray<PositionFitDutyMatrixRow>;
@@ -104,6 +116,19 @@ export async function loadPositionFitReportDocument(
     verdictLabel: positionFitVerdictLabelRu(detail.fit_score.verdict),
     scorecards,
     chartRows,
+    requirementTableRows: context.requirements.map((row) => {
+      const fitRow = detail.fit_score.requirements.find((item) => item.requirement_id === row.id);
+      return {
+        id: row.id,
+        label: row.quality,
+        type: row.type === "must" ? "обязательное" : "желательное",
+        weight: row.weight,
+        norm: row.norm,
+        result: row.result,
+        status: row.status,
+        statusCode: fitRow?.status ?? "unknown",
+      };
+    }),
     coverageLine: buildPositionFitCoverageLine(detail.fit_score),
     calculationText: buildPositionFitCalculationText(detail.fit_score),
     dutyMatrix: buildPositionFitDutyMatrix(profileV2),

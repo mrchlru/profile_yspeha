@@ -64,10 +64,7 @@ export async function buildPositionFitDocx(doc: PositionFitReportDocument): Prom
     _heading(`Заключение о соответствии должности`),
     _body(`Кандидат на должность «${doc.header.positionTitle}»`),
     _body(`ФИО: ${doc.header.personDisplayName}`),
-    _body(`Основание: ${doc.header.sourceBasis}`),
-    _body(
-      `Дата тестирования: ${doc.header.testedAtLabel ?? "—"} · Дата отчёта: ${doc.header.reportDateLabel} · Профиль v${String(doc.header.positionVersion)}`
-    ),
+    _headerMetaTable(doc),
     _body(`Соответствие: ${String(doc.fit.fit_percent ?? "—")}%`, { bold: true }),
     _body(doc.verdictLabel, { color: positionFitVerdictColorHex(doc.fit.verdict), bold: true }),
     _body(
@@ -118,9 +115,7 @@ export async function buildPositionFitDocx(doc: PositionFitReportDocument): Prom
     _body(`Не работает: ${doc.ai.motivation.not_works}`),
     _body(`Обязательно: ${doc.ai.motivation.must}`),
     _heading("7. Недостающие данные", HeadingLevel.HEADING_2),
-    ...doc.ai.missing.map((row) =>
-      _body(`• ${row.requirement_id}: ${row.why} · ${row.what_to_pass}`)
-    ),
+    _missingTable(doc),
     _heading("8. Как рассчитан результат", HeadingLevel.HEADING_2),
     _body(doc.calculationText),
     _heading("Приложение: исходные показатели", HeadingLevel.HEADING_2),
@@ -133,8 +128,75 @@ export async function buildPositionFitDocx(doc: PositionFitReportDocument): Prom
     ),
   ];
 
-  const document = new Document({ sections: [{ children }] });
+  const document = new Document({
+    sections: [
+      {
+        properties: {
+          page: {
+            margin: {
+              top: 1134,
+              right: 1134,
+              bottom: 1134,
+              left: 1134,
+            },
+          },
+        },
+        children,
+      },
+    ],
+  });
   return Buffer.from(await Packer.toBuffer(document));
+}
+
+function _headerMetaTable(doc: PositionFitReportDocument): Table {
+  const rows: Array<[string, string]> = [
+    ["Должность", doc.header.positionTitle],
+    ["Основание", doc.header.sourceBasis],
+    ["Дата тестирования", doc.header.testedAtLabel ?? "—"],
+    ["Дата отчёта", doc.header.reportDateLabel],
+    ["Версия профиля", `v${String(doc.header.positionVersion)}`],
+  ];
+  return new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    rows: rows.map(
+      ([k, v], index) =>
+        new TableRow({
+          children: [
+            _tableCell(k, true),
+            _tableCell(v, false, index % 2 === 1 ? "F5F7FA" : undefined),
+          ],
+        })
+    ),
+  });
+}
+
+function _missingTable(doc: PositionFitReportDocument): Table {
+  const header = new TableRow({
+    children: ["Что не оценено", "Зачем по ДИ", "Что дать пройти"].map((text) =>
+      _tableCell(text, true)
+    ),
+  });
+  const body =
+    doc.ai.missing.length > 0
+      ? doc.ai.missing.map(
+          (row, index) =>
+            new TableRow({
+              children: [
+                _tableCell(row.requirement_id, false, index % 2 === 1 ? "F5F7FA" : undefined),
+                _tableCell(row.why),
+                _tableCell(row.what_to_pass),
+              ],
+            })
+        )
+      : [
+          new TableRow({
+            children: [_tableCell("—"), _tableCell("—"), _tableCell("—")],
+          }),
+        ];
+  return new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    rows: [header, ...body],
+  });
 }
 
 function _burnoutTable(rows: ReadonlyArray<PositionFitBurnoutRow>): Table {
@@ -177,18 +239,19 @@ function _dutyMatrixTable(doc: PositionFitReportDocument): Table {
 
 function _requirementsTable(doc: PositionFitReportDocument): Table {
   const header = new TableRow({
-    children: ["Требование", "Тип", "Вес", "Результат", "Статус"].map((text) =>
+    children: ["Требование", "Тип", "Вес", "Норма", "Результат", "Статус"].map((text) =>
       _tableCell(text, true)
     ),
   });
-  const rows = doc.fit.requirements.map((row) => {
+  const rows = doc.requirementTableRows.map((row, index) => {
     return new TableRow({
       children: [
-        _tableCell(row.label),
-        _tableCell(row.weight >= 3 ? "обязательное" : "желательное"),
+        _tableCell(row.label, false, index % 2 === 1 ? "F5F7FA" : undefined),
+        _tableCell(row.type),
         _tableCell(String(row.weight)),
-        _tableCell(row.comment),
-        _tableCell(positionFitRequirementStatusRu(row.status), false, _statusFill(row.status)),
+        _tableCell(row.norm),
+        _tableCell(row.result),
+        _tableCell(row.status, false, _statusFill(row.statusCode)),
       ],
     });
   });
