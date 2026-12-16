@@ -4,7 +4,7 @@ import type {
   PositionRequirementV2,
 } from "@/lib/employeeAssessmentReport/positionProfiles/positionProfileTypes";
 import type { ScoreCard } from "@/lib/employeeAssessmentReport/types/scoreCardTypes";
-import { POSITION_EVIDENCE_DICTIONARY } from "@/lib/positionProfiles/positionEvidenceDictionary";
+import { qualityReportLabel } from "@/lib/employeeAssessmentReport/qualityDictionary";
 
 export type PositionReportContext = {
   position: {
@@ -64,10 +64,6 @@ const STATUS_LABEL: Record<string, string> = {
   unknown: "нет данных",
 };
 
-const EVIDENCE_LABEL = new Map(
-  POSITION_EVIDENCE_DICTIONARY.map((row) => [row.evidence_id, row.label])
-);
-
 /**
  * Контекст для `position_report_e` без method_id, evidence_id и ФИО (ТЗ 5.1).
  */
@@ -98,14 +94,14 @@ export function buildPositionReportContext(input: {
     };
   });
 
-  const other_indicators: PositionReportContext["other_indicators"] = [];
+  const otherIndicators: PositionReportContext["other_indicators"] = [];
   for (const card of input.scorecards) {
     for (const scale of card.scales) {
       if (usedEvidence.has(scale.evidence_id)) {
         continue;
       }
-      other_indicators.push({
-        quality: EVIDENCE_LABEL.get(scale.evidence_id) ?? scale.name,
+      otherIndicators.push({
+        quality: qualityReportLabel(scale.evidence_id, scale.name),
         value: String(scale.raw),
         level: scale.level_label,
         norm: scale.norm_band,
@@ -153,7 +149,7 @@ export function buildPositionReportContext(input: {
       stop_factors_triggered: input.fit.stop_factors_triggered,
     },
     requirements,
-    other_indicators,
+    other_indicators: otherIndicators,
     motivation,
     missing,
     data_quality,

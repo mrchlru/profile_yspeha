@@ -23,3 +23,15 @@ const REQUIREMENT_STATUS_RU: Record<string, string> = {
 export function positionFitRequirementStatusRu(status: string): string {
   return REQUIREMENT_STATUS_RU[status] ?? status;
 }
+
+const VERDICT_HEX: Record<PositionFitVerdict, string> = {
+  fits: "0aac23",
+  fits_with_conditions: "B4531F",
+  does_not_fit: "dc3c3d",
+  insufficient_data: "6b7280",
+};
+
+/** Цвет подписи вердикта в PDF/Word (ТЗ 6.3). */
+export function positionFitVerdictColorHex(verdict: string): string {
+  return VERDICT_HEX[verdict as PositionFitVerdict] ?? "1F3A5F";
+}

@@ -21,7 +21,10 @@ import {
   buildPositionFitRequirementsChartSvg,
   rasterizePositionFitChartPng,
 } from "@/lib/employeeAssessmentReport/fit/positionFitRequirementsChart";
-import { positionFitRequirementStatusRu } from "@/lib/employeeAssessmentReport/fit/positionFitVerdictLabels";
+import {
+  positionFitRequirementStatusRu,
+  positionFitVerdictColorHex,
+} from "@/lib/employeeAssessmentReport/fit/positionFitVerdictLabels";
 import { sanitizeDocxPlainText } from "@/lib/admin/reportExportDocxShell";
 
 const FONT = "Arial";
@@ -64,12 +67,12 @@ export async function buildPositionFitDocx(doc: PositionFitReportDocument): Prom
     _body(
       `Дата тестирования: ${doc.header.testedAtLabel ?? "—"} · Дата отчёта: ${doc.header.reportDateLabel} · Профиль v${String(doc.header.positionVersion)}`
     ),
-    _heading(`Вердикт: ${doc.verdictLabel}`, HeadingLevel.HEADING_2),
+    _body(`Соответствие: ${String(doc.fit.fit_percent ?? "—")}%`, { bold: true }),
+    _body(doc.verdictLabel, { color: positionFitVerdictColorHex(doc.fit.verdict), bold: true }),
     _body(
-      `Соответствие: ${String(doc.fit.fit_percent ?? "—")}% · ${doc.ai.verdict_note}${
-        doc.fit.final ? "" : " · Вердикт не окончательный"
-      }`
+      `${doc.ai.verdict_note}${doc.fit.final ? "" : " · Вердикт не окончательный"}`
     ),
+    _body(doc.coverageLine),
     _heading("1. Итог", HeadingLevel.HEADING_2),
     _body(doc.ai.summary),
     _body("Недостатки:"),
@@ -78,6 +81,20 @@ export async function buildPositionFitDocx(doc: PositionFitReportDocument): Prom
     ...doc.ai.strengths.map((item) => _body(`• ${item.title}: ${item.text}`)),
     ...(doc.ai.conditions.length > 0
       ? [_body("Условия назначения:"), ...doc.ai.conditions.map((line) => _body(`• ${line}`))]
+      : []),
+    _heading("2. Профиль должности", HeadingLevel.HEADING_2),
+    _dutyMatrixTable(doc),
+    ...(doc.stopFactorCatalog.length > 0
+      ? [
+          _body("Стоп-факторы:"),
+          ...doc.stopFactorCatalog.map((label) =>
+            _body(
+              `• ${label}${
+                doc.triggeredStopFactorLabels.includes(label) ? " (сработал)" : ""
+              }`
+            )
+          ),
+        ]
       : []),
     _heading("3. Соответствие требованиям", HeadingLevel.HEADING_2),
     ...chartParagraphs,
@@ -100,6 +117,8 @@ export async function buildPositionFitDocx(doc: PositionFitReportDocument): Prom
     ...doc.ai.missing.map((row) =>
       _body(`• ${row.requirement_id}: ${row.why} · ${row.what_to_pass}`)
     ),
+    _heading("8. Как рассчитан результат", HeadingLevel.HEADING_2),
+    _body(doc.calculationText),
     _heading("Приложение: исходные показатели", HeadingLevel.HEADING_2),
     ...doc.scorecards.flatMap((card) =>
       card.scales.map((scale) =>
@@ -112,6 +131,24 @@ export async function buildPositionFitDocx(doc: PositionFitReportDocument): Prom
 
   const document = new Document({ sections: [{ children }] });
   return Buffer.from(await Packer.toBuffer(document));
+}
+
+function _dutyMatrixTable(doc: PositionFitReportDocument): Table {
+  const header = new TableRow({
+    children: ["Обязанности по ДИ", "Что требуется", "Требование"].map((text) =>
+      _tableCell(text, true)
+    ),
+  });
+  const rows = doc.dutyMatrix.map(
+    (row) =>
+      new TableRow({
+        children: [_tableCell(row.duties), _tableCell(row.needs), _tableCell(row.requirement)],
+      })
+  );
+  return new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    rows: [header, ...rows],
+  });
 }
 
 function _requirementsTable(doc: PositionFitReportDocument): Table {
@@ -127,7 +164,7 @@ function _requirementsTable(doc: PositionFitReportDocument): Table {
         _tableCell(row.weight >= 3 ? "обязательное" : "желательное"),
         _tableCell(String(row.weight)),
         _tableCell(row.comment),
-        _tableCell(positionFitRequirementStatusRu(row.status)),
+        _tableCell(positionFitRequirementStatusRu(row.status), false, _statusFill(row.status)),
       ],
     });
   });
@@ -137,7 +174,23 @@ function _requirementsTable(doc: PositionFitReportDocument): Table {
   });
 }
 
-function _tableCell(text: string, header = false): TableCell {
+function _statusFill(status: string): string | undefined {
+  if (status === "met") {
+    return "E3F4E6";
+  }
+  if (status === "partial") {
+    return "FDEBDF";
+  }
+  if (status === "not_met") {
+    return "FADBDB";
+  }
+  if (status === "unknown") {
+    return "EEEEEE";
+  }
+  return undefined;
+}
+
+function _tableCell(text: string, header = false, fill?: string): TableCell {
   return new TableCell({
     children: [
       new Paragraph({
@@ -152,7 +205,7 @@ function _tableCell(text: string, header = false): TableCell {
         ],
       }),
     ],
-    shading: header ? { fill: HEADING_COLOR } : undefined,
+    shading: header ? { fill: HEADING_COLOR } : fill ? { fill } : undefined,
     borders: {
       top: { style: BorderStyle.SINGLE, size: 1 },
       bottom: { style: BorderStyle.SINGLE, size: 1 },
@@ -177,7 +230,10 @@ function _heading(text: string, level: (typeof HeadingLevel)[keyof typeof Headin
   });
 }
 
-function _body(text: string, options?: { bold?: boolean }): Paragraph {
+function _body(
+  text: string,
+  options?: { bold?: boolean; color?: string }
+): Paragraph {
   return new Paragraph({
     spacing: { after: 80 },
     children: [
@@ -186,6 +242,7 @@ function _body(text: string, options?: { bold?: boolean }): Paragraph {
         font: FONT,
         size: BODY_SIZE,
         bold: options?.bold,
+        color: options?.color,
       }),
     ],
   });

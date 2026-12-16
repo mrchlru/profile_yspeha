@@ -11,7 +11,10 @@ import {
   buildPositionFitRequirementsChartSvg,
   rasterizePositionFitChartPng,
 } from "@/lib/employeeAssessmentReport/fit/positionFitRequirementsChart";
-import { positionFitRequirementStatusRu } from "@/lib/employeeAssessmentReport/fit/positionFitVerdictLabels";
+import {
+  positionFitRequirementStatusRu,
+  positionFitVerdictColorHex,
+} from "@/lib/employeeAssessmentReport/fit/positionFitVerdictLabels";
 import { embedCyrillicFont, resolveReportFontsDir } from "@/lib/report/figmaReportPdfShell";
 
 const PAGE_W = 595;
@@ -42,15 +45,43 @@ export async function generatePositionFitReportPdfBuffer(
     `Тестирование: ${doc.header.testedAtLabel ?? "—"} · Отчёт: ${doc.header.reportDateLabel} · v${String(doc.header.positionVersion)}`
   );
   writer.gap(8);
-  writer.text(`Вердикт: ${doc.verdictLabel}`, 13, true);
-  writer.text(
-    `${String(doc.fit.fit_percent ?? "—")}% · ${doc.ai.verdict_note}${doc.fit.final ? "" : " · Вердикт не окончательный"}`
-  );
+  writer.verdictBanner({
+    percentLabel:
+      doc.fit.fit_percent !== null ? `${String(doc.fit.fit_percent)}%` : "—",
+    verdictLabel: doc.verdictLabel,
+    verdictHex: positionFitVerdictColorHex(doc.fit.verdict),
+    verdictNote: doc.ai.verdict_note,
+    coverageLine: doc.coverageLine,
+    final: doc.fit.final,
+  });
   writer.section("1. Итог");
   writer.text(doc.ai.summary);
   writer.text("Недостатки:");
   for (const flaw of doc.ai.flaws) {
     writer.text(`• ${flaw.title}: ${flaw.short}`);
+  }
+  if (doc.ai.strengths.length > 0) {
+    writer.text("Сильные стороны:");
+    for (const item of doc.ai.strengths) {
+      writer.text(`• ${item.title}: ${item.text}`);
+    }
+  }
+  if (doc.ai.conditions.length > 0) {
+    writer.text("Условия назначения:");
+    for (const line of doc.ai.conditions) {
+      writer.text(`• ${line}`);
+    }
+  }
+  writer.section("2. Профиль должности");
+  for (const row of doc.dutyMatrix) {
+    writer.text(`• ${row.duties} → ${row.needs} → ${row.requirement}`);
+  }
+  if (doc.stopFactorCatalog.length > 0) {
+    writer.text("Стоп-факторы профиля:");
+    for (const label of doc.stopFactorCatalog) {
+      const hit = doc.triggeredStopFactorLabels.includes(label);
+      writer.text(`• ${label}${hit ? " (сработал)" : ""}`);
+    }
   }
   writer.section("3. Соответствие требованиям");
   if (doc.chartRows.length > 0) {
@@ -71,6 +102,19 @@ export async function generatePositionFitReportPdfBuffer(
     writer.text(`Для должности: ${flaw.impact}`);
     writer.text(`Действие: ${flaw.action}`);
   }
+  writer.section("5. Психологическое состояние");
+  writer.text(doc.ai.psych_state);
+  writer.section("6. Мотивация и управление");
+  writer.text(doc.ai.motivation.summary);
+  writer.text(`Работает: ${doc.ai.motivation.works}`);
+  writer.text(`Не работает: ${doc.ai.motivation.not_works}`);
+  writer.text(`Обязательно: ${doc.ai.motivation.must}`);
+  writer.section("7. Недостающие данные");
+  for (const row of doc.ai.missing) {
+    writer.text(`• ${row.requirement_id}: ${row.why} · ${row.what_to_pass}`);
+  }
+  writer.section("8. Как рассчитан результат");
+  writer.text(doc.calculationText);
   writer.section("Приложение");
   for (const card of doc.scorecards) {
     for (const scale of card.scales) {
@@ -123,6 +167,70 @@ class FitPdfWriter {
     this.y -= px;
   }
 
+  verdictBanner(input: {
+    percentLabel: string;
+    verdictLabel: string;
+    verdictHex: string;
+    verdictNote: string;
+    coverageLine: string;
+    final: boolean;
+  }): void {
+    const boxH = 72;
+    if (this.y - boxH < MARGIN + 24) {
+      this.page = this.pdf.addPage([PAGE_W, PAGE_H]);
+      this.y = PAGE_H - MARGIN;
+    }
+    this.page.drawRectangle({
+      x: MARGIN,
+      y: this.y - boxH,
+      width: CONTENT_W,
+      height: boxH,
+      color: rgb(0.96, 0.97, 0.99),
+      borderColor: rgb(0.85, 0.88, 0.92),
+      borderWidth: 0.5,
+    });
+    const verdictColor = _hexRgb(input.verdictHex);
+    this.page.drawText(input.percentLabel, {
+      x: MARGIN + 12,
+      y: this.y - 36,
+      size: 22,
+      font: this.fontBold,
+      color: COLOR_HEADING,
+    });
+    this.page.drawText(input.verdictLabel, {
+      x: MARGIN + 120,
+      y: this.y - 32,
+      size: 14,
+      font: this.fontBold,
+      color: verdictColor,
+    });
+    const noteLines = _wrapText(
+      `${input.verdictNote}${input.final ? "" : " · Вердикт не окончательный"}`,
+      this.font,
+      10,
+      CONTENT_W - 130
+    );
+    let noteY = this.y - 48;
+    for (const line of noteLines.slice(0, 2)) {
+      this.page.drawText(line, {
+        x: MARGIN + 120,
+        y: noteY,
+        size: 10,
+        font: this.font,
+        color: COLOR_TEXT,
+      });
+      noteY -= 12;
+    }
+    this.page.drawText(input.coverageLine, {
+      x: MARGIN + 12,
+      y: this.y - boxH + 10,
+      size: 9,
+      font: this.font,
+      color: rgb(0.35, 0.4, 0.45),
+    });
+    this.y -= boxH + 10;
+  }
+
   image(embedded: Awaited<ReturnType<PDFDocument["embedPng"]>>, maxWidth: number): void {
     const scale = maxWidth / embedded.width;
     const w = maxWidth;
@@ -155,6 +263,14 @@ class FitPdfWriter {
       });
     });
   }
+}
+
+function _hexRgb(hex: string): ReturnType<typeof rgb> {
+  const normalized = hex.replace("#", "");
+  const r = Number.parseInt(normalized.slice(0, 2), 16) / 255;
+  const g = Number.parseInt(normalized.slice(2, 4), 16) / 255;
+  const b = Number.parseInt(normalized.slice(4, 6), 16) / 255;
+  return rgb(r, g, b);
 }
 
 function _wrapText(text: string, font: PDFFont, size: number, maxWidth: number): string[] {

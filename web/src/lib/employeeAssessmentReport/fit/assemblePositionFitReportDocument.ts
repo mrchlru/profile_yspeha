@@ -9,6 +9,13 @@ import {
   buildPositionFitChartRows,
   type PositionFitChartRow,
 } from "@/lib/employeeAssessmentReport/fit/positionFitRequirementsChart";
+import {
+  buildPositionFitCalculationText,
+  buildPositionFitCoverageLine,
+  buildPositionFitDutyMatrix,
+  buildPositionFitStopFactorLines,
+  type PositionFitDutyMatrixRow,
+} from "@/lib/employeeAssessmentReport/fit/buildPositionFitReportSections";
 import { positionFitVerdictLabelRu } from "@/lib/employeeAssessmentReport/fit/positionFitVerdictLabels";
 import type { PositionFitScoreResult } from "@/lib/employeeAssessmentReport/positionProfiles/positionProfileTypes";
 import { qualityReportLabel } from "@/lib/employeeAssessmentReport/qualityDictionary";
@@ -30,6 +37,11 @@ export type PositionFitReportDocument = {
   verdictLabel: string;
   scorecards: ReadonlyArray<ScoreCard>;
   chartRows: ReadonlyArray<PositionFitChartRow>;
+  coverageLine: string;
+  calculationText: string;
+  dutyMatrix: ReadonlyArray<PositionFitDutyMatrixRow>;
+  stopFactorCatalog: ReadonlyArray<string>;
+  triggeredStopFactorLabels: ReadonlyArray<string>;
 };
 
 /**
@@ -87,6 +99,14 @@ export async function loadPositionFitReportDocument(
     verdictLabel: positionFitVerdictLabelRu(detail.fit_score.verdict),
     scorecards,
     chartRows,
+    coverageLine: buildPositionFitCoverageLine(detail.fit_score),
+    calculationText: buildPositionFitCalculationText(detail.fit_score),
+    dutyMatrix: buildPositionFitDutyMatrix(profileV2),
+    stopFactorCatalog: buildPositionFitStopFactorLines(profileV2),
+    triggeredStopFactorLabels: detail.fit_score.stop_factors_triggered.map(
+      (id) =>
+        profileV2.stop_factors?.find((row) => row.id === id)?.label ?? id
+    ),
   };
 }
 

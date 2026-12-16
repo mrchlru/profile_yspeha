@@ -45,7 +45,14 @@ type FitDetail = {
     };
     ai: PositionReportAiPayload;
     verdictLabel: string;
-    fit: { fit_percent: number | null; final: boolean };
+    fit: { fit_percent: number | null; final: boolean; verdict: string };
+    coverageLine: string;
+    chartRows: ReadonlyArray<{
+      label: string;
+      status: string;
+      normLabel: string;
+      resultLabel: string;
+    }>;
   };
 };
 
@@ -376,7 +383,7 @@ export function EmployeePositionFitPanel({
 type PreviewProps = { detail: FitDetail };
 
 function FitReportPreview({ detail }: PreviewProps): React.ReactElement {
-  const { ai, verdictLabel, fit } = detail.document;
+  const { ai, verdictLabel, fit, coverageLine, chartRows } = detail.document;
   return (
     <div className={`space-y-2 text-[13px] leading-relaxed ${adminPanelMutedTextClass}`}>
       <p>
@@ -385,6 +392,20 @@ function FitReportPreview({ detail }: PreviewProps): React.ReactElement {
         {fit.fit_percent !== null ? ` (${String(fit.fit_percent)}%)` : ""}
         {!fit.final ? " — предварительно" : ""}
       </p>
+      <p>{coverageLine}</p>
+      {chartRows.length > 0 ? (
+        <ul className="space-y-1 rounded-lg border border-[var(--admin-border)] px-2 py-1.5">
+          {chartRows.map((row) => (
+            <li
+              key={row.label}
+              className="cursor-help truncate text-[12px]"
+              title={`${row.label}\nНорма: ${row.normLabel}\nРезультат: ${row.resultLabel}`}
+            >
+              {row.label}
+            </li>
+          ))}
+        </ul>
+      ) : null}
       <p className="whitespace-pre-wrap text-[var(--admin-text)]">{ai.summary}</p>
       {ai.verdict_note ? (
         <p className="whitespace-pre-wrap">
