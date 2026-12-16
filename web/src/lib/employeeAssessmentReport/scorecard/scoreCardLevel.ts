@@ -1,4 +1,8 @@
-import type { RukavishnikovBandLevel } from "@/lib/audit/report/keys/auditScoringKeys";
+import {
+  RUKAVISHNIKOV_BANDS,
+  type RukavishnikovBandLevel,
+  type RukavishnikovScaleId,
+} from "@/lib/audit/report/keys/auditScoringKeys";
 import type { ScoreDirection, ScoreLevel } from "@/lib/employeeAssessmentReport/types/scoreCardTypes";
 
 /**
@@ -31,6 +35,25 @@ export function formatNormBand(min: number, max: number | null): string {
 }
 
 /** Направление шкалы Рукавишникова по id. */
+/** Строка таблицы норм Рукавишникова по уровню полосы. */
+export function rukavishnikovBandNormRow(
+  scaleId: RukavishnikovScaleId,
+  band: RukavishnikovBandLevel
+): { min: number; max: number | null; label: string } | null {
+  const bands = RUKAVISHNIKOV_BANDS[scaleId];
+  const index =
+    band === "extremely_low"
+      ? 0
+      : band === "low"
+        ? 1
+        : band === "mid"
+          ? 2
+          : band === "high"
+            ? 3
+            : 4;
+  return bands[index] ?? null;
+}
+
 export function rukavishnikovScaleDirection(
   scaleId: "pi" | "lo" | "pm" | "ipv" | "worker_load"
 ): ScoreDirection {

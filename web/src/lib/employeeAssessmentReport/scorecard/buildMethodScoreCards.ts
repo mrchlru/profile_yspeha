@@ -2,22 +2,34 @@ import type { AuditAnswersMap } from "@/lib/audit/auditAnswers";
 import { getAuditStepByIndex } from "@/lib/audit/auditSteps";
 import {
   computeGerchikovProfile,
+  computeGoalPursuitScores,
   computeKosScores,
   computeRotterScores,
+  computeRoweStyleScores,
   computeSchubertScores,
+  computeStrelyauScores,
   computeThomasKilmannScores,
   computeTypeAScores,
   gerchikovDominantTypes,
 } from "@/lib/audit/report/computeAuditMethodologyScores";
+import { computeCfitTotals } from "@/lib/audit/report/computeCfitTotals";
+import { computeSectarianismEvaluation } from "@/lib/audit/report/computeSectarianismScores";
 import {
-  burnoutBand,
-  burnoutBandLabel,
-  computeBurnoutScores,
-} from "@/lib/audit/report/computeMbiStep19";
+  cfitIqToAuditedLevel,
+  responsibilityLevelFromRotterInternal,
+  riskPropensityFromSchubert,
+  roweStyleCountToAuditedLevel,
+  stressResilienceFromTypeASum,
+  strelyauToAuditedLevel,
+} from "@/lib/audit/report/auditScoreCardNorms";
 import {
-  RUKAVISHNIKOV_BANDS,
-  type RukavishnikovScaleId,
+  CFIT_ITEM_COUNT_TOTAL,
+  ROWE_STYLE_LABELS,
+  type RoweStyleId,
 } from "@/lib/audit/report/keys/auditScoringKeys";
+import { SECTARIANISM_DETECTION_THRESHOLD_PERCENT } from "@/lib/audit/report/keys/sectarianismScoringKey";
+import { burnoutBand, burnoutBandLabel, computeBurnoutScores } from "@/lib/audit/report/computeMbiStep19";
+import type { RukavishnikovScaleId } from "@/lib/audit/report/keys/auditScoringKeys";
 import { computeMaslachMbiFromAuditStep } from "@/lib/audit/report/computeMaslachMbiFromAuditStep";
 import {
   classifyMaslachDp,
@@ -28,7 +40,13 @@ import { computeMaslachBurnoutScores } from "@/lib/burnout/computeMaslachBurnout
 import type { MaslachBurnoutAnswers } from "@/lib/burnout/maslachBurnoutQuestions";
 import type { AssessmentMethodId } from "@/lib/employeeAssessmentReport/scorecard/methodsRegistry";
 import {
+  buildStandardQualityFlags,
+  detectItemsNotShown,
+  detectSameAnswerPattern,
+} from "@/lib/employeeAssessmentReport/scorecard/scoreCardQualityFlags";
+import {
   formatNormBand,
+  rukavishnikovBandNormRow,
   rukavishnikovBandToScoreLevel,
   rukavishnikovScaleDirection,
 } from "@/lib/employeeAssessmentReport/scorecard/scoreCardLevel";
@@ -52,6 +70,26 @@ export function buildMethodScoreCardsForSession(
 ): ScoreCard[] {
   const cards: ScoreCard[] = [];
 
+  const rowe = _buildRoweCard(input);
+  if (rowe) {
+    cards.push(rowe);
+  }
+  const goal = _buildGoalPursuitCard(input);
+  if (goal) {
+    cards.push(goal);
+  }
+  const cfit = _buildCfitCard(input);
+  if (cfit) {
+    cards.push(cfit);
+  }
+  const strelyau = _buildStrelyauCard(input);
+  if (strelyau) {
+    cards.push(strelyau);
+  }
+  const sect = _buildSectarianismCard(input);
+  if (sect) {
+    cards.push(sect);
+  }
   const ruk = _buildRukavishnikovCard(input);
   if (ruk) {
     cards.push(ruk);
@@ -143,9 +181,9 @@ function _buildRukavishnikovCard(input: BuildMethodScoreCardsInput): ScoreCard |
     if (row.raw === null || row.band === null) {
       continue;
     }
-    const bands = RUKAVISHNIKOV_BANDS[row.id];
+    const bandLevel = burnoutBand(row.id, row.raw);
     const label = burnoutBandLabel(row.id, row.raw);
-    const bandInfo = bands.find((b) => label.includes(b.label.slice(0, 8))) ?? bands[3];
+    const bandInfo = rukavishnikovBandNormRow(row.id, bandLevel);
     scales.push({
       scale_id: row.scale_id,
       name: row.name,
@@ -382,41 +420,60 @@ function _buildRotterCard(input: BuildMethodScoreCardsInput): ScoreCard | null {
     scores.internal !== null && scores.external !== null
       ? scores.internal - scores.external
       : scores.internal ?? scores.external ?? 0;
+  const stepAnswers = input.auditAnswers[step.stepIndex];
+  const complete = scores.answered >= 23;
+  const scales: ScoreCardScale[] = [
+    {
+      scale_id: "locus",
+      name: "Локус контроля",
+      raw,
+      level:
+        orientation === "internal"
+          ? "high"
+          : orientation === "external"
+            ? "low"
+            : "medium",
+      level_label:
+        orientation === "internal"
+          ? "Внутренний локус"
+          : orientation === "external"
+            ? "Внешний локус"
+            : orientation === "balanced"
+              ? "Сбалансированный"
+              : "—",
+      norm_band: null,
+      direction: "neutral",
+      evidence_id: "rotter.locus",
+    },
+  ];
+  if (scores.internal !== null) {
+    const responsibility = responsibilityLevelFromRotterInternal(scores.internal);
+    scales.push({
+      scale_id: "responsibility_level",
+      name: "Ответственность",
+      raw: scores.internal,
+      level: responsibility.level,
+      level_label: responsibility.level_label,
+      norm_band: "16+ интернальных — высокий",
+      direction: "higher_is_better",
+      evidence_id: "responsibility.level",
+    });
+  }
 
   return {
     method_id: "rotter_locus",
     method_name: "Локус контроля (Роттер)",
     session_id: input.sessionId,
     completed_at: input.completedAt,
-    status: scores.answered >= 29 ? "ok" : "incomplete",
+    status: complete ? "ok" : "incomplete",
     answered: scores.answered,
-    expected: 29,
-    scales: [
-      {
-        scale_id: "locus",
-        name: "Локус контроля",
-        raw,
-        level:
-          orientation === "internal"
-            ? "high"
-            : orientation === "external"
-              ? "low"
-              : "medium",
-        level_label:
-          orientation === "internal"
-            ? "Внутренний локус"
-            : orientation === "external"
-              ? "Внешний локус"
-              : orientation === "balanced"
-                ? "Сбалансированный"
-                : "—",
-        norm_band: null,
-        direction: "neutral",
-        evidence_id: "rotter.locus",
-      },
-    ],
+    expected: 23,
+    scales,
     category: orientation ? { locus: orientation } : null,
-    quality_flags: [],
+    quality_flags: buildStandardQualityFlags({
+      incomplete: !complete,
+      sameAnswerPattern: detectSameAnswerPattern(stepAnswers, 6),
+    }),
   };
 }
 
@@ -468,12 +525,15 @@ function _buildTypeACard(input: BuildMethodScoreCardsInput): ScoreCard | null {
   if (scores.answered === 0 || scores.sum === null) {
     return null;
   }
+  const complete = scores.answered >= 20;
+  const resilience = stressResilienceFromTypeASum(scores.sum);
+  const stepAnswers = input.auditAnswers[step.stepIndex];
   return {
     method_id: "jenkins_type_a",
     method_name: "Тип А/Б (Дженкинс)",
     session_id: input.sessionId,
     completed_at: input.completedAt,
-    status: scores.answered >= 20 ? "ok" : "incomplete",
+    status: complete ? "ok" : "incomplete",
     answered: scores.answered,
     expected: 20,
     scales: [
@@ -483,13 +543,26 @@ function _buildTypeACard(input: BuildMethodScoreCardsInput): ScoreCard | null {
         raw: scores.sum,
         level: "medium",
         level_label: scores.bandLabel ?? "—",
-        norm_band: null,
+        norm_band: "0–40",
         direction: "neutral",
         evidence_id: "stress.sum",
       },
+      {
+        scale_id: "resilience",
+        name: "Стрессоустойчивость",
+        raw: scores.sum,
+        level: resilience.level,
+        level_label: resilience.level_label,
+        norm_band: "граница типов — 20",
+        direction: "higher_is_better",
+        evidence_id: "stress.resilience",
+      },
     ],
     category: { profile: scores.profile },
-    quality_flags: [],
+    quality_flags: buildStandardQualityFlags({
+      incomplete: !complete,
+      sameAnswerPattern: detectSameAnswerPattern(stepAnswers, 6),
+    }),
   };
 }
 
@@ -502,34 +575,294 @@ function _buildSchubertCard(input: BuildMethodScoreCardsInput): ScoreCard | null
   if (scores.answered === 0 || scores.sum === null) {
     return null;
   }
+  const complete = scores.answered >= 25;
+  const riskPropensity = riskPropensityFromSchubert(scores);
+  const stepAnswers = input.auditAnswers[step.stepIndex];
+  const scales: ScoreCardScale[] = [
+    {
+      scale_id: "risk_sum",
+      name: "Сумма готовности к риску",
+      raw: scores.sum,
+      level:
+        scores.level === "low"
+          ? "low"
+          : scores.level === "high"
+            ? "high"
+            : scores.level === "mid"
+              ? "medium"
+              : "medium",
+      level_label: scores.bandLabel ?? "—",
+      norm_band: "−30…+20",
+      direction: "neutral",
+      evidence_id: "schubert.risk",
+    },
+  ];
+  if (riskPropensity) {
+    scales.push({
+      scale_id: "risk_propensity",
+      name: "Склонность к риску",
+      raw: scores.sum,
+      level: riskPropensity.level,
+      level_label: riskPropensity.level_label,
+      norm_band: null,
+      direction: "higher_is_worse",
+      evidence_id: "risk.propensity",
+    });
+  }
   return {
     method_id: "schubert_risk",
     method_name: "Шуберт (готовность к риску)",
     session_id: input.sessionId,
     completed_at: input.completedAt,
-    status: scores.answered >= 25 ? "ok" : "incomplete",
+    status: complete ? "ok" : "incomplete",
     answered: scores.answered,
     expected: 25,
+    scales,
+    category: null,
+    quality_flags: buildStandardQualityFlags({
+      incomplete: !complete,
+      sameAnswerPattern: detectSameAnswerPattern(stepAnswers, 6),
+    }),
+  };
+}
+
+const ROWE_EVIDENCE_ID: Readonly<Record<RoweStyleId, string>> = {
+  1: "rowe.action",
+  2: "rowe.process",
+  3: "rowe.people",
+  4: "rowe.future",
+};
+
+function _buildRoweCard(input: BuildMethodScoreCardsInput): ScoreCard | null {
+  const step = getAuditStepByIndex(1);
+  if (!step || !input.auditAnswers) {
+    return null;
+  }
+  const stepAnswers = input.auditAnswers[step.stepIndex];
+  const scores = computeRoweStyleScores(stepAnswers);
+  if (scores.pairsAnswered === 0) {
+    return null;
+  }
+  const complete = scores.pairsAnswered >= scores.pairsTotal;
+  const scales: ScoreCardScale[] = (Object.keys(scores.styleCounts) as Array<RoweStyleId>).map(
+    (styleId) => {
+      const count = scores.styleCounts[styleId];
+      const audited = roweStyleCountToAuditedLevel(count);
+      return {
+        scale_id: String(styleId),
+        name: ROWE_STYLE_LABELS[styleId],
+        raw: count,
+        level: audited.level,
+        level_label: audited.level_label,
+        norm_band: "0–20",
+        direction: "higher_is_better",
+        evidence_id: ROWE_EVIDENCE_ID[styleId],
+      };
+    }
+  );
+  return {
+    method_id: "rowe_decision_styles",
+    method_name: "Стили принятия решений (Роу)",
+    session_id: input.sessionId,
+    completed_at: input.completedAt,
+    status: complete ? "ok" : "incomplete",
+    answered: scores.pairsAnswered,
+    expected: scores.pairsTotal,
+    scales,
+    category: {
+      dominant: scores.dominantStyle,
+      dominantStyles: scores.dominantStyles,
+    },
+    quality_flags: buildStandardQualityFlags({
+      incomplete: !complete,
+      sameAnswerPattern: detectSameAnswerPattern(stepAnswers, 6),
+    }),
+  };
+}
+
+function _buildGoalPursuitCard(input: BuildMethodScoreCardsInput): ScoreCard | null {
+  const step = getAuditStepByIndex(2);
+  if (!step || !input.auditAnswers) {
+    return null;
+  }
+  const stepAnswers = input.auditAnswers[step.stepIndex];
+  const scores = computeGoalPursuitScores(stepAnswers);
+  if (scores.answered === 0 || scores.sum === null) {
+    return null;
+  }
+  const complete = scores.answered >= 10;
+  const levelMap: Record<NonNullable<typeof scores.level>, ScoreLevel> = {
+    low: "low",
+    mid: "medium",
+    high: "high",
+  };
+  return {
+    method_id: "goal_pursuit_short",
+    method_name: "Напористость в достижении цели",
+    session_id: input.sessionId,
+    completed_at: input.completedAt,
+    status: complete ? "ok" : "incomplete",
+    answered: scores.answered,
+    expected: 10,
     scales: [
       {
-        scale_id: "risk_sum",
-        name: "Сумма готовности к риску",
+        scale_id: "sum",
+        name: "Сумма напористости",
         raw: scores.sum,
-        level:
-          scores.level === "low"
-            ? "low"
-            : scores.level === "high"
-              ? "high"
-              : scores.level === "mid"
-                ? "medium"
-                : "medium",
+        level: scores.level ? levelMap[scores.level] : "medium",
         level_label: scores.bandLabel ?? "—",
-        norm_band: null,
-        direction: "neutral",
-        evidence_id: "schubert.risk",
+        norm_band: "10–16 / 17–23 / 24–30",
+        direction: "higher_is_better",
+        evidence_id: "goal.sum",
       },
     ],
     category: null,
-    quality_flags: [],
+    quality_flags: buildStandardQualityFlags({
+      incomplete: !complete,
+      sameAnswerPattern: detectSameAnswerPattern(stepAnswers, 6),
+    }),
+  };
+}
+
+const CFIT_SCORECARD_STEPS = [10, 11, 12, 13, 14, 15, 16, 17] as const;
+
+function _buildCfitCard(input: BuildMethodScoreCardsInput): ScoreCard | null {
+  if (!input.auditAnswers) {
+    return null;
+  }
+  const totals = computeCfitTotals(input.auditAnswers);
+  if (totals.answeredTotal === 0) {
+    return null;
+  }
+  const complete = totals.answeredTotal >= totals.scorableTotal;
+  const itemsNotShown = totals.byStep.some((row) =>
+    detectItemsNotShown(row.total, row.scorable)
+  );
+  let scales: ScoreCardScale[] = [];
+  if (totals.iq !== null) {
+    const iqLevel = cfitIqToAuditedLevel(totals.iq);
+    scales = [
+      {
+        scale_id: "iq",
+        name: "IQ (CFIT)",
+        raw: totals.iq,
+        level: iqLevel.level,
+        level_label: iqLevel.level_label,
+        norm_band: "85–115 средний",
+        direction: "higher_is_better",
+        evidence_id: "cfit.iq",
+      },
+    ];
+  }
+  const samePattern = CFIT_SCORECARD_STEPS.some((stepIndex) => {
+    const stepRow = totals.byStep.find((r) => r.stepIndex === stepIndex);
+    if (!stepRow || stepRow.scorable < 6) {
+      return false;
+    }
+    return detectSameAnswerPattern(input.auditAnswers?.[stepIndex], 6);
+  });
+
+  return {
+    method_id: "cfit_intelligence",
+    method_name: "Интеллект (CFIT)",
+    session_id: input.sessionId,
+    completed_at: input.completedAt,
+    status: complete && scales.length > 0 ? "ok" : "incomplete",
+    answered: totals.answeredTotal,
+    expected: totals.scorableTotal || CFIT_ITEM_COUNT_TOTAL,
+    scales,
+    category: {
+      correctTotal: totals.correctTotal,
+      scorableTotal: totals.scorableTotal,
+    },
+    quality_flags: buildStandardQualityFlags({
+      incomplete: !complete || scales.length === 0,
+      itemsNotShown,
+      sameAnswerPattern: samePattern,
+    }),
+  };
+}
+
+function _buildStrelyauCard(input: BuildMethodScoreCardsInput): ScoreCard | null {
+  const step = getAuditStepByIndex(7);
+  if (!step || !input.auditAnswers) {
+    return null;
+  }
+  const stepAnswers = input.auditAnswers[step.stepIndex];
+  const scores = computeStrelyauScores(stepAnswers);
+  if (scores.answered === 0 || scores.diff === null) {
+    return null;
+  }
+  const audited = strelyauToAuditedLevel(scores);
+  if (!audited) {
+    return null;
+  }
+  const complete = scores.answered >= 15;
+  return {
+    method_id: "strelyau_temperament_short",
+    method_name: "Адаптивность (Стреляу)",
+    session_id: input.sessionId,
+    completed_at: input.completedAt,
+    status: complete ? "ok" : "incomplete",
+    answered: scores.answered,
+    expected: 15,
+    scales: [
+      {
+        scale_id: "flex",
+        name: "Психологическая гибкость",
+        raw: scores.diff,
+        level: audited.level,
+        level_label: audited.level_label,
+        norm_band: null,
+        direction: "higher_is_better",
+        evidence_id: "adapt.flex",
+      },
+    ],
+    category: null,
+    quality_flags: buildStandardQualityFlags({
+      incomplete: !complete,
+      sameAnswerPattern: detectSameAnswerPattern(stepAnswers, 6),
+    }),
+  };
+}
+
+function _buildSectarianismCard(input: BuildMethodScoreCardsInput): ScoreCard | null {
+  const step = getAuditStepByIndex(26);
+  if (!step || !input.auditAnswers) {
+    return null;
+  }
+  const stepAnswers = input.auditAnswers[step.stepIndex];
+  const evaluation = computeSectarianismEvaluation(stepAnswers);
+  if (evaluation.answeredCount === 0) {
+    return null;
+  }
+  const maxPercent = Math.max(0, ...evaluation.profileScores.map((p) => p.scorePercent));
+  const detected = maxPercent >= SECTARIANISM_DETECTION_THRESHOLD_PERCENT;
+  const complete = evaluation.complete;
+  return {
+    method_id: "sectarianism_screening",
+    method_name: "Сектантство (скрининг)",
+    session_id: input.sessionId,
+    completed_at: input.completedAt,
+    status: complete ? "ok" : "incomplete",
+    answered: evaluation.answeredCount,
+    expected: evaluation.totalCount,
+    scales: [
+      {
+        scale_id: "max_percent",
+        name: "Максимальное совпадение с профилем",
+        raw: maxPercent,
+        level: detected ? "very_high" : "low",
+        level_label: detected ? "Выявлено (≥ 70%)" : "Не выявлено",
+        norm_band: `порог ${String(SECTARIANISM_DETECTION_THRESHOLD_PERCENT)}%`,
+        direction: "higher_is_worse",
+        evidence_id: "sect.max",
+      },
+    ],
+    category: { detected, detectedProfiles: evaluation.detectedProfiles.map((p) => p.profileId) },
+    quality_flags: buildStandardQualityFlags({
+      incomplete: !complete,
+      sameAnswerPattern: detectSameAnswerPattern(stepAnswers, 6),
+    }),
   };
 }

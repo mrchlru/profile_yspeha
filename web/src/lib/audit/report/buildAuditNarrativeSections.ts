@@ -62,10 +62,8 @@ import { buildStep4AiSummary } from "@/lib/step4/step4Labels";
 import type { Step4Data } from "@/lib/step4/step4Types";
 import type { RukavishnikovScaleId } from "@/lib/audit/report/keys/auditScoringKeys";
 import { computeCfitTotals } from "@/lib/audit/report/computeCfitTotals";
-import {
-  computeBurnoutScores,
-  burnoutBandLabel,
-} from "@/lib/audit/report/computeMbiStep19";
+import { computeBurnoutScores } from "@/lib/audit/report/computeMbiStep19";
+import { rukavishnikovNarrativeResultPhrase } from "@/lib/audit/report/rukavishnikovNarrativePhrase";
 import { isBurnoutPiBandCritical } from "@/lib/burnout/burnoutPiCritical";
 import {
   computeGoalPursuitScores,
@@ -192,29 +190,8 @@ const BURNOUT_REFERENCE_TABLES: ReadonlyArray<AuditReportBurnoutNormTable> =
     ranges: table.ranges,
   }));
 
-/** Подпись уровня в строке результатов выгорания (как в референсе: «Среднее значение»). */
 function _burnoutResultBandPhrase(scale: RukavishnikovScaleId, score: number): string {
-  if (scale === "worker_load") {
-    const label = burnoutBandLabel("worker_load", score);
-    return label.charAt(0).toUpperCase() + label.slice(1);
-  }
-  const band = burnoutBandLabel(scale, score);
-  if (band.includes("крайне низкий")) {
-    return "Крайне низкое значение";
-  }
-  if (band.includes("низкий")) {
-    return "Низкое значение";
-  }
-  if (band.includes("средний")) {
-    return "Среднее значение";
-  }
-  if (band.includes("крайне высокий")) {
-    return "Крайне высокое значение";
-  }
-  if (band.includes("высокий")) {
-    return "Высокое значение";
-  }
-  return "Значение не определено";
+  return rukavishnikovNarrativeResultPhrase(scale, score);
 }
 
 function _buildIntelligenceSection(answers: AuditAnswersMap): AuditReportNarrativeSection {
