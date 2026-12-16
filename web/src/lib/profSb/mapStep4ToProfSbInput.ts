@@ -215,10 +215,14 @@ function _mapBaseEducation(level: string): ProfSbBaseEducation | null {
     incomplete_secondary: "incomplete_secondary",
     secondary: "secondary",
     secondary_special: "vocational",
+    vocational: "vocational",
     higher_part_time: "higher_extramural",
+    higher_extramural: "higher_extramural",
+    higher_evening: "higher_evening",
     higher_full_time: "higher_full_time",
     postgraduate: "higher_full_time",
     second_higher: "two_higher",
+    two_higher: "two_higher",
     other: "incomplete_secondary",
   };
   return level ? map[level] ?? null : null;
@@ -301,7 +305,7 @@ function _mapSpecialRow(entry: Step4SpecialExperienceEntry): ProfSbSpecialExperi
   const withinProject =
     entry.withinProject === "yes" ? true : entry.withinProject === "no" ? false : null;
   const moreThanYear =
-    entry.duration === "gt_3y" || entry.duration === "1_3y"
+    entry.duration === "gt_1y" || entry.duration === "gt_3y" || entry.duration === "1_3y"
       ? true
       : entry.duration === "lt_1y" || entry.duration === "lt_3m"
         ? false

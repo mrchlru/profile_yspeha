@@ -70,6 +70,7 @@ import {
 } from "@/lib/step4/step4Types";
 import {
   STEP4_BAD_HABITS_OPTIONS,
+  STEP4_CHILDREN_CARE_OPTIONS,
   STEP4_COURSE_DOCUMENT_OPTIONS,
   STEP4_EDUCATION_LEVEL_OPTIONS,
   STEP4_FAMILY_OPTIONS,
@@ -78,6 +79,7 @@ import {
   STEP4_LANGUAGE_LEVEL_OPTIONS,
   STEP4_PAID_BY_OPTIONS,
   STEP4_POSITION_LEVEL_OPTIONS,
+  STEP4_REGISTRATION_OPTIONS,
   STEP4_RELIGIOUS_OPTIONS,
   STEP4_SPECIAL_EXPERIENCE_DURATION_OPTIONS,
   STEP4_SPECIAL_EXPERIENCE_ROLE_OPTIONS,
@@ -119,6 +121,8 @@ function step4RequiredSectionClassName(
 const familyOptions: ReadonlyArray<SelectOption> = STEP4_FAMILY_OPTIONS;
 const educationLevelOptions: ReadonlyArray<SelectOption> = STEP4_EDUCATION_LEVEL_OPTIONS;
 const workCommuteOptions: ReadonlyArray<SelectOption> = STEP4_WORK_COMMUTE_OPTIONS;
+const registrationOptions: ReadonlyArray<SelectOption> = STEP4_REGISTRATION_OPTIONS;
+const childrenCareOptions: ReadonlyArray<SelectOption> = STEP4_CHILDREN_CARE_OPTIONS;
 const travelTimeOptions: ReadonlyArray<SelectOption> = STEP4_TRAVEL_TIME_OPTIONS;
 const religiousOptions: ReadonlyArray<SelectOption> = STEP4_RELIGIOUS_OPTIONS;
 const housingOptions: ReadonlyArray<SelectOption> = STEP4_HOUSING_OPTIONS;
@@ -633,6 +637,12 @@ export default function Step4Page(): React.ReactElement {
               options={workCommuteOptions}
             />
             <SelectField
+              label="Прописка"
+              value={step4Data.personal.registration ?? ""}
+              onChange={(v) => setPersonal("registration", v)}
+              options={registrationOptions}
+            />
+            <SelectField
               label="Время в дороге"
               value={step4Data.personal.travelTime}
               onChange={(v) => setPersonal("travelTime", v)}
@@ -693,6 +703,14 @@ export default function Step4Page(): React.ReactElement {
               onChange={(v) => setPersonal("childrenBirthDates", v)}
               placeholder="например, 11.08.2019; 02.02.2024"
             />
+            {parseDependentsCount(step4Data.personal.childrenCount) > 0 ? (
+              <SelectField
+                label="Где находятся дети (до 7 лет)"
+                value={step4Data.personal.childrenCare ?? ""}
+                onChange={(v) => setPersonal("childrenCare", v)}
+                options={childrenCareOptions}
+              />
+            ) : null}
             <YesNoField
               label="Судимость"
               value={step4Data.personal.hasCriminalRecord}

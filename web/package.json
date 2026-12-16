@@ -32,6 +32,7 @@
     "test:position-fit-llm-double-fail": "tsx scripts/testPositionFitReportLlmDoubleFail.ts",
     "test:position-fit-ai-reference": "tsx scripts/testPositionFitReportAiReference.ts",
     "test:prof-sb-workbook": "tsx scripts/verifyProfSbAgainstWorkbook.ts test-fixtures/prof-sb/workbook_cases.json",
+    "test:prof-sb-step4": "tsx scripts/testProfSbStep4Mapping.ts",
     "backfill:prof-sb-score": "tsx scripts/backfillProfSbScore.ts",
     "backfill:prof-sb-score:dry": "tsx scripts/backfillProfSbScore.ts --dry-run"
   },

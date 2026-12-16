@@ -14,21 +14,20 @@ export const STEP4_FAMILY_OPTIONS: ReadonlyArray<Step4Option> = [
 ];
 
 export const STEP4_EDUCATION_LEVEL_OPTIONS: ReadonlyArray<Step4Option> = [
+  { value: "incomplete_secondary", label: "Неоконченное среднее" },
   { value: "secondary", label: "Среднее" },
-  { value: "secondary_special", label: "Среднее специальное" },
-  { value: "higher_full_time", label: "Высшее (очное)" },
-  { value: "higher_part_time", label: "Высшее (заочное)" },
-  { value: "second_higher", label: "Второе высшее" },
-  { value: "postgraduate", label: "Магистратура/Аспирантура" },
-  { value: "other", label: "Другое" },
+  { value: "secondary_special", label: "Средне-специальное" },
+  { value: "higher_part_time", label: "Высшее заочное" },
+  { value: "higher_evening", label: "Высшее вечернее" },
+  { value: "higher_full_time", label: "Высшее очное" },
+  { value: "second_higher", label: "Два высших" },
 ];
 
 export const STEP4_ADDITIONAL_EDUCATION_OPTIONS: ReadonlyArray<Step4Option> = [
   { value: "none", label: "Нет" },
-  { value: "mba", label: "Курсы MBA" },
-  { value: "professional_retraining", label: "Профессиональная переподготовка" },
-  { value: "qualification", label: "Курсы повышения квалификации" },
-  { value: "other", label: "Другое" },
+  { value: "mba", label: "Курсы MBA (2 года)" },
+  { value: "candidate", label: "Кандидат наук" },
+  { value: "doctor", label: "Доктор наук" },
 ];
 
 export const STEP4_WORK_COMMUTE_OPTIONS: ReadonlyArray<Step4Option> = [
@@ -39,10 +38,31 @@ export const STEP4_WORK_COMMUTE_OPTIONS: ReadonlyArray<Step4Option> = [
 ];
 
 export const STEP4_TRAVEL_TIME_OPTIONS: ReadonlyArray<Step4Option> = [
-  { value: "<30", label: "До 30 минут" },
-  { value: "30-60", label: "30–60 минут" },
-  { value: "60-90", label: "1–1,5 часа" },
-  { value: ">90", label: "Более 1,5 часов" },
+  { value: "lt_30", label: "До 30 минут" },
+  { value: "30_60", label: "От 30 до 60 минут" },
+  { value: "gt_60", label: "Свыше часа" },
+  { value: "gt_120", label: "Свыше 2 часов" },
+];
+
+export const STEP4_REGISTRATION_OPTIONS: ReadonlyArray<Step4Option> = [
+  { value: "same_city", label: "В этом же городе" },
+  { value: "suburb", label: "В пригороде (в области)" },
+  { value: "far", label: "Далеко от места работы" },
+  { value: "abroad", label: "В другой стране" },
+];
+
+export const STEP4_CHILDREN_CARE_OPTIONS: ReadonlyArray<Step4Option> = [
+  { value: "nursery", label: "В яслях/саду" },
+  { value: "grandparents", label: "С бабушкой/дедушкой" },
+  { value: "nanny", label: "С няней" },
+  { value: "parent", label: "С мамой/папой" },
+  { value: "other", label: "Другое" },
+];
+
+export const STEP4_LEAVE_REASON_OPTIONS: ReadonlyArray<Step4Option> = [
+  { value: "internal_move", label: "Смена должности в рамках одной компании" },
+  { value: "other_company", label: "Смена места работы" },
+  { value: "other", label: "Другое" },
 ];
 
 export const STEP4_RELIGIOUS_OPTIONS: ReadonlyArray<Step4Option> = [
@@ -92,11 +112,11 @@ export const STEP4_FIELD_OPTIONS: ReadonlyArray<Step4Option> = [
 ];
 
 export const STEP4_LANGUAGE_LEVEL_OPTIONS: ReadonlyArray<Step4Option> = [
-  { value: "beginner", label: "Начальный уровень" },
-  { value: "intermediate", label: "Средний уровень" },
-  { value: "advanced", label: "Продвинутый" },
-  { value: "fluent", label: "Свободное владение" },
-  { value: "native", label: "Родной" },
+  { value: "perfect", label: "В совершенстве" },
+  { value: "conversational", label: "Разговорный" },
+  { value: "intermediate", label: "На среднем уровне" },
+  { value: "dictionary", label: "Со словарём" },
+  { value: "beginner", label: "Начальный" },
 ];
 
 export const STEP4_PAID_BY_OPTIONS: ReadonlyArray<Step4Option> = [
@@ -113,22 +133,19 @@ export const STEP4_COURSE_DOCUMENT_OPTIONS: ReadonlyArray<Step4Option> = [
 ];
 
 export const STEP4_SPECIAL_EXPERIENCE_ROLE_OPTIONS: ReadonlyArray<Step4Option> = [
-  { value: "leader", label: "Руководитель" },
+  { value: "", label: "Не было" },
   { value: "executor", label: "Исполнитель" },
-  { value: "consultant", label: "Консультант / эксперт" },
-  { value: "observer", label: "Наблюдатель" },
+  { value: "leader", label: "Руководитель" },
+];
+
+export const STEP4_SPECIAL_EXPERIENCE_DURATION_OPTIONS: ReadonlyArray<Step4Option> = [
+  { value: "lt_1y", label: "Менее года" },
+  { value: "gt_1y", label: "Более года" },
 ];
 
 export const STEP4_SPECIAL_EXPERIENCE_WITHIN_PROJECT_OPTIONS: ReadonlyArray<Step4Option> = [
   { value: "yes", label: "Да" },
   { value: "no", label: "Нет" },
-];
-
-export const STEP4_SPECIAL_EXPERIENCE_DURATION_OPTIONS: ReadonlyArray<Step4Option> = [
-  { value: "lt_3m", label: "До 3 месяцев" },
-  { value: "lt_1y", label: "Менее 1 года" },
-  { value: "1_3y", label: "1–3 года" },
-  { value: "gt_3y", label: "Более 3 лет" },
 ];
 
 export function lookupLabel(

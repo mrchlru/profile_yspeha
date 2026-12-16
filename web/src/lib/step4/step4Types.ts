@@ -6,15 +6,16 @@
  * step4Data хранится как JSON-колонка в БД.
  */
 
-export const STEP4_MAX_EDUCATION_ENTRIES = 3 as const;
-export const STEP4_MAX_COURSES = 5 as const;
-export const STEP4_MAX_PREVIOUS_WORK = 2 as const;
+export const STEP4_MAX_EDUCATION_ENTRIES = 4 as const;
+export const STEP4_MAX_COURSES = 6 as const;
+export const STEP4_MAX_PREVIOUS_WORK = 4 as const;
 export const STEP4_MAX_CONFERENCES = 5 as const;
 export const STEP4_MAX_LITERATURE = 5 as const;
-export const STEP4_MAX_LANGUAGES = 5 as const;
+export const STEP4_MAX_LANGUAGES = 6 as const;
 export const STEP4_MAX_SOCIAL_MEDIA = 5 as const;
 export const STEP4_MAX_ONLINE_GAMES = 5 as const;
-export const STEP4_MAX_SPECIAL_EXPERIENCE = 8 as const;
+/** Семь фиксированных направлений «Проф СБ». */
+export const STEP4_MAX_SPECIAL_EXPERIENCE = 7 as const;
 
 /** Личные данные кандидата (раздел «Анкетные данные», шапка анкеты). */
 export type Step4Personal = {
@@ -177,6 +178,7 @@ export function createEmptyPersonal(): Step4Personal {
     maritalStatus: "",
     address: "",
     workCommute: "",
+    registration: "",
     travelTime: "",
     religiousRequirements: "",
     housingOwnership: "",
@@ -185,6 +187,8 @@ export function createEmptyPersonal(): Step4Personal {
     dependentsDescription: "",
     childrenCount: "",
     childrenBirthDates: "",
+    childrenBirthDateList: [],
+    childrenCare: "",
     hasCriminalRecord: "",
     badHabits: "",
     currentIncome: "",
