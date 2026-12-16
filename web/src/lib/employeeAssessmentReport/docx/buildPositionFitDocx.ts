@@ -21,10 +21,7 @@ import {
   buildPositionFitRequirementsChartSvg,
   rasterizePositionFitChartPng,
 } from "@/lib/employeeAssessmentReport/fit/positionFitRequirementsChart";
-import {
-  positionFitRequirementStatusRu,
-  positionFitVerdictColorHex,
-} from "@/lib/employeeAssessmentReport/fit/positionFitVerdictLabels";
+import { positionFitVerdictColorHex } from "@/lib/employeeAssessmentReport/fit/positionFitVerdictLabels";
 import { sanitizeDocxPlainText } from "@/lib/admin/reportExportDocxShell";
 import type { PositionFitBurnoutRow } from "@/lib/employeeAssessmentReport/fit/buildPositionFitBurnoutRows";
 

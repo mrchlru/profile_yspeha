@@ -33,6 +33,8 @@
     "test:position-fit-ai-reference": "tsx scripts/testPositionFitReportAiReference.ts",
     "test:prof-sb-workbook": "tsx scripts/verifyProfSbAgainstWorkbook.ts test-fixtures/prof-sb/workbook_cases.json",
     "test:prof-sb-step4": "tsx scripts/testProfSbStep4Mapping.ts",
+    "test:access-invite-bulk-position": "tsx scripts/testAccessInviteBulkPosition.ts",
+    "test:audit-report-regression": "tsx scripts/testAuditReportRegression.ts",
     "backfill:prof-sb-score": "tsx scripts/backfillProfSbScore.ts",
     "backfill:prof-sb-score:dry": "tsx scripts/backfillProfSbScore.ts --dry-run"
   },
