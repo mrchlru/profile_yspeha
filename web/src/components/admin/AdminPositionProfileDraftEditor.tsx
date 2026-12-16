@@ -536,17 +536,36 @@ function RequirementRow({
             disabled={disabled}
             value={req.evidence ?? ""}
             onChange={(e) => {
-              const evidence = e.target.value || null;
+              const selected = e.target.value || "";
+              const entry = POSITION_EVIDENCE_DICTIONARY.find((row) => row.evidence_id === selected);
+              if (entry?.unmeasured) {
+                onPatch({
+                  evidence: null,
+                  label: entry.label,
+                  recommendation: entry.recommendation,
+                  op: undefined,
+                  value: undefined,
+                });
+                return;
+              }
+              const evidence = selected || null;
               onPatch({
                 evidence,
-                ...(evidence ? { op: "level_gte" as const, value: "medium" } : { op: undefined, value: undefined }),
+                ...(evidence
+                  ? { op: "level_gte" as const, value: "medium" }
+                  : { op: undefined, value: undefined }),
               });
             }}
           >
             <option value="">— неметрическое —</option>
-            {POSITION_EVIDENCE_DICTIONARY.map((entry) => (
+            {POSITION_EVIDENCE_DICTIONARY.filter((entry) => !entry.unmeasured).map((entry) => (
               <option key={entry.evidence_id} value={entry.evidence_id}>
                 {entry.label}
+              </option>
+            ))}
+            {POSITION_EVIDENCE_DICTIONARY.filter((entry) => entry.unmeasured).map((entry) => (
+              <option key={entry.evidence_id} value={entry.evidence_id}>
+                {entry.label} (без измерения)
               </option>
             ))}
           </select>
