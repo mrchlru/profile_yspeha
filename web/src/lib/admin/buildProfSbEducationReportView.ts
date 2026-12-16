@@ -4,6 +4,7 @@ import {
   extractStep4DataFromProfAnswers,
 } from "@/lib/profSbEducation/buildProfSbEducationQuestionnaireBlocks";
 import { formatMoscowDateTime } from "@/lib/datetime/moscowTime";
+import { parseProfSbScoreSnapshot } from "@/lib/profSb/profSbScoreTypes";
 import { reconcileProfSbEducationFolderLinks } from "@/lib/profSbEducation/reconcileProfSbEducationFolderLinks";
 import { prisma } from "@/lib/prisma";
 
@@ -24,6 +25,7 @@ export async function buildProfSbEducationReportView(
       createdAt: true,
       answers: true,
       profReport: true,
+      profSbScore: true,
     },
   });
   if (!row) {
@@ -32,12 +34,21 @@ export async function buildProfSbEducationReportView(
 
   const answers = row.answers as Record<string, unknown>;
   const step4 = extractStep4DataFromProfAnswers(answers);
+  const profSbSnapshot = parseProfSbScoreSnapshot(row.profSbScore);
 
   return {
     sessionId: row.sessionId,
     personName: `${row.lastName} ${row.firstName}`,
     createdAt: formatMoscowDateTime(row.createdAt),
     report: (row.profReport as ProfSbEducationReportJson | null) ?? null,
+    profSbMethodScore:
+      profSbSnapshot !== null
+        ? {
+            profSb: profSbSnapshot.profSb,
+            profSbTotalJob: profSbSnapshot.profSbTotalJob,
+            computedAt: profSbSnapshot.computedAt,
+          }
+        : null,
     answers,
     questionnaireBlocks: buildProfSbEducationQuestionnaireBlocks(step4),
   };

@@ -47,12 +47,20 @@ export type ProfSbEducationComputedReport = {
   interpretation: string | null;
 };
 
+/** Краткий итог методики ПРОФ СБ для админки. */
+export type ProfSbEducationMethodScoreSummary = {
+  profSb: number;
+  profSbTotalJob: number;
+  computedAt: string;
+};
+
 /** Данные для просмотра результата в админке (API → клиент). */
 export type ProfSbEducationReportView = {
   sessionId: string;
   personName: string;
   createdAt: string;
   report: ProfSbEducationReportJson | null;
+  profSbMethodScore: ProfSbEducationMethodScoreSummary | null;
   answers: Record<string, unknown>;
   questionnaireBlocks: ReadonlyArray<ProfSbEducationQuestionnaireBlock>;
 };

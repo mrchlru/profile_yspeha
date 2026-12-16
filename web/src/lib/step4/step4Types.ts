@@ -35,6 +35,8 @@ export type Step4Personal = {
   address: string;
   /** Адрес проживания относительно места работы (в этом же городе и т.д.). */
   workCommute: string;
+  /** Прописка (методика «Проф СБ»). */
+  registration?: string;
   travelTime: string;
   religiousRequirements: string;
   housingOwnership: string;
@@ -44,6 +46,10 @@ export type Step4Personal = {
   childrenCount: string;
   /** Свободная строка с датами рождения детей (через запятую). */
   childrenBirthDates: string;
+  /** Даты рождения детей (ISO), до 5 — для «Проф СБ». */
+  childrenBirthDateList?: string[];
+  /** Где находятся дети до 7 лет (методика «Проф СБ»). */
+  childrenCare?: string;
   hasCriminalRecord: "" | "yes" | "no";
   badHabits: string;
   /** Доход в месяц, строкой — можно цифрами с разделителями. */
@@ -66,6 +72,8 @@ export type Step4EducationEntry = {
 export type Step4CourseEntry = {
   /** Сроки обучения в свободной форме (напр. «сентябрь 2023 — март 2024»). */
   period: string;
+  endMonth?: number;
+  endYear?: number;
   duration: string;
   institutionAndCourse: string;
   /** Кто оплачивал: «я», «работодатель», «иное». */
@@ -92,10 +100,14 @@ export type Step4WorkPlace = {
   achievements: string;
   /** Причина окончания работы (для предыдущих мест). */
   leaveReason: string;
+  /** Код причины увольнения (методика «Проф СБ»). */
+  leaveReasonKind?: string;
 };
 
 /** Специальный опыт по направлениям. */
 export type Step4SpecialExperienceEntry = {
+  /** Ключ направления из `PROF_SB_SPECIAL_DIRECTION_KEYS`. */
+  directionKey?: string;
   direction: string;
   role: string;
   withinProject: string;

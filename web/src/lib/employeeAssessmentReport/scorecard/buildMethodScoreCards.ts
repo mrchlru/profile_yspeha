@@ -32,6 +32,8 @@ import {
   rukavishnikovBandToScoreLevel,
   rukavishnikovScaleDirection,
 } from "@/lib/employeeAssessmentReport/scorecard/scoreCardLevel";
+import { buildProfSbMethodScoreCard } from "@/lib/profSb/buildProfSbMethodScoreCard";
+import type { ProfSbScoreSnapshot } from "@/lib/profSb/profSbScoreTypes";
 import type { ScoreCard, ScoreCardScale, ScoreLevel } from "@/lib/employeeAssessmentReport/types/scoreCardTypes";
 
 export type BuildMethodScoreCardsInput = {
@@ -39,6 +41,7 @@ export type BuildMethodScoreCardsInput = {
   completedAt: string;
   auditAnswers?: AuditAnswersMap;
   burnoutAnswers?: MaslachBurnoutAnswers;
+  profSbScore?: ProfSbScoreSnapshot | null;
 };
 
 /**
@@ -84,6 +87,15 @@ export function buildMethodScoreCardsForSession(
   const typeA = _buildTypeACard(input);
   if (typeA) {
     cards.push(typeA);
+  }
+  if (input.profSbScore) {
+    cards.push(
+      buildProfSbMethodScoreCard({
+        sessionId: input.sessionId,
+        completedAt: input.completedAt,
+        snapshot: input.profSbScore,
+      })
+    );
   }
 
   return cards;

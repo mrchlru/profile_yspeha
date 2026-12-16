@@ -44,6 +44,7 @@ export async function buildFolderScoreCardBundle(
       completedAt: session.completedAt,
       auditAnswers: session.auditAnswers,
       burnoutAnswers: session.burnoutAnswers,
+      profSbScore: session.profSbScore ?? null,
     });
     all.push(...cards);
   }

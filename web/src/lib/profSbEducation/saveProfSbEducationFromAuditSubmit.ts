@@ -3,6 +3,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { normalizeAccessCode } from "@/lib/access/accessCode";
 import { formatMoscowNow } from "@/lib/datetime/moscowTime";
 import type { ProfSbEducationSectionId } from "@/lib/profSbEducation/profSbEducationTypes";
+import { computeProfSbScoreFromStep4 } from "@/lib/profSb/computeProfSbScoreFromStep4";
 import { buildStep4AiSummary } from "@/lib/step4/step4Labels";
 import type { Step4Data } from "@/lib/step4/step4Types";
 import { prisma } from "@/lib/prisma";
@@ -34,6 +35,7 @@ export async function saveProfSbEducationFromAuditSubmit(
     source: "screening_step4",
     step4Data: args.step4Data,
   };
+  const profSbScore = computeProfSbScoreFromStep4(args.step4Data, args.consentRecordedAt);
 
   await prisma.profSbEducationSubmission.upsert({
     where: { sessionId: args.sessionId },
@@ -47,6 +49,7 @@ export async function saveProfSbEducationFromAuditSubmit(
       consentRecordedAt: args.consentRecordedAt,
       answers: answers as unknown as Prisma.InputJsonValue,
       profReport: profReport as unknown as Prisma.InputJsonValue,
+      profSbScore: profSbScore as unknown as Prisma.InputJsonValue,
       accessInviteCode: normalizeAccessCode(args.accessCode),
       candidateFolderKey: args.candidateFolderKey,
     },
@@ -59,6 +62,7 @@ export async function saveProfSbEducationFromAuditSubmit(
       consentRecordedAt: args.consentRecordedAt,
       answers: answers as unknown as Prisma.InputJsonValue,
       profReport: profReport as unknown as Prisma.InputJsonValue,
+      profSbScore: profSbScore as unknown as Prisma.InputJsonValue,
       accessInviteCode: normalizeAccessCode(args.accessCode),
       candidateFolderKey: args.candidateFolderKey,
     },

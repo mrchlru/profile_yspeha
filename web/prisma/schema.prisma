@@ -25,6 +25,9 @@ model ScreeningSubmission {
   step3Data Json @map("step3_data")
   step4Data Json @map("step4_data")
 
+  /** Результат методики «Проф СБ» по анкете step-4. */
+  profSbScore Json? @map("prof_sb_score")
+
   /** Автоподсчёт КОТ, ориентировочный IQ, заключение LLM, флаг отправки письма. */
   kotReport Json? @map("kot_report")
 
@@ -228,6 +231,9 @@ model ProfSbEducationSubmission {
 
   /** Сырые метаданные подсчёта и интерпретация (по мере внедрения методики). */
   profReport Json? @map("prof_report")
+
+  /** Результат методики «Проф СБ» по анкете. */
+  profSbScore Json? @map("prof_sb_score")
 
   accessInviteCode   String? @map("access_invite_code")
   candidateFolderKey String? @map("candidate_folder_key")

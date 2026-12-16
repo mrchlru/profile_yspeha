@@ -16,7 +16,9 @@ import { buildComputedProfSbEducationReport } from "@/lib/profSbEducation/profSb
 import type { ProfSbEducationComputedReport } from "@/lib/profSbEducation/profSbEducationTypes";
 import { extractStep4DataFromProfAnswers } from "@/lib/profSbEducation/buildProfSbEducationQuestionnaireBlocks";
 import { resolveProfSbEducationFolderKey } from "@/lib/profSbEducation/reconcileProfSbEducationFolderLinks";
+import { computeProfSbScoreFromStep4 } from "@/lib/profSb/computeProfSbScoreFromStep4";
 import { buildStep4AiSummary } from "@/lib/step4/step4Labels";
+import type { Step4Data } from "@/lib/step4/step4Types";
 import { prisma } from "@/lib/prisma";
 import { profSbEducationSubmitBodySchema } from "@/lib/validation/profSbEducationSubmitSchema";
 
@@ -86,8 +88,13 @@ export async function POST(
   });
 
   const profReport = buildProfSbEducationReportFromAnswers(payload.answers);
-
+  const step4ForScore = extractStep4DataFromProfAnswers(payload.answers);
   const consentAt = new Date(payload.consentRecordedAt);
+  const profSbScore =
+    step4ForScore !== undefined
+      ? computeProfSbScoreFromStep4(step4ForScore as Step4Data, consentAt)
+      : null;
+
   const dbStarted = Date.now();
   try {
     await prisma.profSbEducationSubmission.upsert({
@@ -102,6 +109,9 @@ export async function POST(
         consentRecordedAt: consentAt,
         answers: payload.answers as Prisma.InputJsonValue,
         profReport: profReport as unknown as Prisma.InputJsonValue,
+        ...(profSbScore
+          ? { profSbScore: profSbScore as unknown as Prisma.InputJsonValue }
+          : {}),
         accessInviteCode: normalizeAccessCode(payload.accessCode),
         candidateFolderKey,
       },
@@ -114,6 +124,9 @@ export async function POST(
         consentRecordedAt: consentAt,
         answers: payload.answers as Prisma.InputJsonValue,
         profReport: profReport as unknown as Prisma.InputJsonValue,
+        ...(profSbScore
+          ? { profSbScore: profSbScore as unknown as Prisma.InputJsonValue }
+          : {}),
         accessInviteCode: normalizeAccessCode(payload.accessCode),
         candidateFolderKey,
       },

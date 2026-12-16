@@ -20,7 +20,10 @@
     "test:method-knowledge": "tsx scripts/testMethodKnowledge.ts",
     "test:construct-matrix": "tsx scripts/testConstructMatrix.ts",
     "test:validate-ai-report": "tsx scripts/testValidateAiReport.ts",
-    "test:position-fit": "tsx scripts/testPositionFitScore.ts"
+    "test:position-fit": "tsx scripts/testPositionFitScore.ts",
+    "test:prof-sb-workbook": "tsx scripts/verifyProfSbAgainstWorkbook.ts test-fixtures/prof-sb/workbook_cases.json",
+    "backfill:prof-sb-score": "tsx scripts/backfillProfSbScore.ts",
+    "backfill:prof-sb-score:dry": "tsx scripts/backfillProfSbScore.ts --dry-run"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^0.10.21",

@@ -21,6 +21,7 @@ import { Prisma } from "@/generated/prisma/client";
 import type { KotReportJson } from "@/lib/kot/kotReportTypes";
 import { countKotRawScore, getKotIpLevelLabel, getKotIpNormNote } from "@/lib/kot/kotScore";
 import { KOT_STEP_QUESTION_COUNT } from "@/lib/kot/step1Types";
+import { computeProfSbScoreFromStep4 } from "@/lib/profSb/computeProfSbScoreFromStep4";
 
 export const dynamic = "force-dynamic";
 
@@ -172,6 +173,7 @@ export async function POST(
 
   try {
     const consentAt = new Date(payload.consentRecordedAt);
+    const profSbScore = computeProfSbScoreFromStep4(step4, consentAt);
     await prisma.screeningSubmission.upsert({
       where: { sessionId: payload.sessionId },
       create: {
@@ -183,6 +185,7 @@ export async function POST(
         step2Data: payload.step2Data as Prisma.InputJsonValue,
         step3Data: payload.step3Data as Prisma.InputJsonValue,
         step4Data: payload.step4Data as Prisma.InputJsonValue,
+        profSbScore: profSbScore as unknown as Prisma.InputJsonValue,
         kotReport: kotReportDraft as unknown as Prisma.InputJsonValue,
         accessInviteCode: normalizeAccessCode(payload.accessCode),
         candidateFolderKey,
@@ -196,6 +199,7 @@ export async function POST(
         step2Data: payload.step2Data as Prisma.InputJsonValue,
         step3Data: payload.step3Data as Prisma.InputJsonValue,
         step4Data: payload.step4Data as Prisma.InputJsonValue,
+        profSbScore: profSbScore as unknown as Prisma.InputJsonValue,
         kotReport: kotReportDraft as unknown as Prisma.InputJsonValue,
         accessInviteCode: normalizeAccessCode(payload.accessCode),
         candidateFolderKey,

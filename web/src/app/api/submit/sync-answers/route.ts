@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@/generated/prisma/client";
+import { computeProfSbScoreFromStep4 } from "@/lib/profSb/computeProfSbScoreFromStep4";
+import type { Step4Data } from "@/lib/step4/step4Types";
 
 import { normalizeAccessCode } from "@/lib/access/accessCode";
 import { checkAccessInviteForStartedAudit } from "@/lib/access/findActiveInvite";
@@ -167,6 +169,7 @@ async function _saveScreeningStepOnce(input: {
         step2Data: true,
         step3Data: true,
         step4Data: true,
+        consentRecordedAt: true,
       },
     });
 
@@ -188,17 +191,24 @@ async function _saveScreeningStepOnce(input: {
         ? payload.stepData
         : existing?.step4Data ?? defaults.step4Data;
 
+    const consentForScore = consentAt ?? existing?.consentRecordedAt ?? new Date();
+    const profSbScore = computeProfSbScoreFromStep4(
+      step4Data as Step4Data,
+      consentForScore
+    );
+
     if (existing === null) {
       await tx.screeningSubmission.create({
         data: {
           sessionId: payload.sessionId,
           profileName,
           personalDataConsent: payload.personalDataConsent ?? false,
-          consentRecordedAt: consentAt ?? new Date(),
+          consentRecordedAt: consentForScore,
           step1Data: step1Data as Prisma.InputJsonValue,
           step2Data: step2Data as Prisma.InputJsonValue,
           step3Data: step3Data as Prisma.InputJsonValue,
           step4Data: step4Data as Prisma.InputJsonValue,
+          profSbScore: profSbScore as unknown as Prisma.InputJsonValue,
           accessInviteCode,
           candidateFolderKey: inviteMeta?.candidateFolderKey ?? null,
           interviewFolderKey: inviteMeta?.interviewFolderKey ?? null,
@@ -217,6 +227,7 @@ async function _saveScreeningStepOnce(input: {
           step2Data: step2Data as Prisma.InputJsonValue,
           step3Data: step3Data as Prisma.InputJsonValue,
           step4Data: step4Data as Prisma.InputJsonValue,
+          profSbScore: profSbScore as unknown as Prisma.InputJsonValue,
           accessInviteCode,
           candidateFolderKey: inviteMeta?.candidateFolderKey ?? null,
           interviewFolderKey: inviteMeta?.interviewFolderKey ?? null,

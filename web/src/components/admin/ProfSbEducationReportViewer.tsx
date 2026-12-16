@@ -116,6 +116,29 @@ export function ProfSbEducationReportViewer(): React.ReactElement {
         </div>
       </header>
 
+      {view.profSbMethodScore ? (
+        <section className={`space-y-3 px-6 py-6 sm:px-8 ${adminPanelCardClass}`}>
+          <h3 className={adminPanelSectionTitleClass}>Результат по методике «Проф СБ»</h3>
+          <dl className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <dt className={adminPanelMutedTextClass}>Общий показатель</dt>
+              <dd className="text-[22px] font-extrabold text-[#5F5E5E]">
+                {view.profSbMethodScore.profSb}
+              </dd>
+            </div>
+            <div>
+              <dt className={adminPanelMutedTextClass}>Без «Окружения» (для должности)</dt>
+              <dd className="text-[22px] font-extrabold text-[#5F5E5E]">
+                {view.profSbMethodScore.profSbTotalJob}
+              </dd>
+            </div>
+          </dl>
+          <p className={`text-[12px] ${adminPanelMutedTextClass}`}>
+            Пересчитано: {view.profSbMethodScore.computedAt}
+          </p>
+        </section>
+      ) : null}
+
       {view.questionnaireBlocks.map((block) => (
         <section key={block.title} className={`space-y-4 px-6 py-6 sm:px-8 ${adminPanelCardClass}`}>
           <h3 className={adminPanelSectionTitleClass}>{block.title}</h3>
