@@ -1,0 +1,161 @@
+import {
+  BorderStyle,
+  Document,
+  HeadingLevel,
+  Packer,
+  Paragraph,
+  Table,
+  TableCell,
+  TableRow,
+  TextRun,
+  WidthType,
+} from "docx";
+
+import {
+  positionFitAppendixScaleLabel,
+  type PositionFitReportDocument,
+} from "@/lib/employeeAssessmentReport/fit/assemblePositionFitReportDocument";
+import { positionFitRequirementStatusRu } from "@/lib/employeeAssessmentReport/fit/positionFitVerdictLabels";
+import { sanitizeDocxPlainText } from "@/lib/admin/reportExportDocxShell";
+
+const FONT = "Arial";
+const BODY_SIZE = 21;
+const HEADING_COLOR = "1F3A5F";
+
+/**
+ * Собирает Word-отчёт о соответствии должности (ТЗ этап 6.4).
+ */
+export async function buildPositionFitDocx(doc: PositionFitReportDocument): Promise<Buffer> {
+  const children: Array<Paragraph | Table> = [
+    _heading(`Заключение о соответствии должности`),
+    _body(`Кандидат на должность «${doc.header.positionTitle}»`),
+    _body(`ФИО: ${doc.header.personDisplayName}`),
+    _body(`Основание: ${doc.header.sourceBasis}`),
+    _body(
+      `Дата тестирования: ${doc.header.testedAtLabel ?? "—"} · Дата отчёта: ${doc.header.reportDateLabel} · Профиль v${String(doc.header.positionVersion)}`
+    ),
+    _heading(`Вердикт: ${doc.verdictLabel}`, HeadingLevel.HEADING_2),
+    _body(
+      `Соответствие: ${String(doc.fit.fit_percent ?? "—")}% · ${doc.ai.verdict_note}${
+        doc.fit.final ? "" : " · Вердикт не окончательный"
+      }`
+    ),
+    _heading("1. Итог", HeadingLevel.HEADING_2),
+    _body(doc.ai.summary),
+    _body("Недостатки:"),
+    ...doc.ai.flaws.map((flaw) => _body(`• ${flaw.title}: ${flaw.short}`)),
+    _body("Сильные стороны:"),
+    ...doc.ai.strengths.map((item) => _body(`• ${item.title}: ${item.text}`)),
+    ...(doc.ai.conditions.length > 0
+      ? [_body("Условия назначения:"), ...doc.ai.conditions.map((line) => _body(`• ${line}`))]
+      : []),
+    _heading("3. Соответствие требованиям", HeadingLevel.HEADING_2),
+    _requirementsTable(doc),
+    _heading("4. Недостатки (подробно)", HeadingLevel.HEADING_2),
+    ...doc.ai.flaws.flatMap((flaw) => [
+      _body(flaw.title, { bold: true }),
+      _body(`Данные: ${flaw.data}`),
+      _body(`Что это значит для должности: ${flaw.impact}`),
+      _body(`Что делать: ${flaw.action}`),
+    ]),
+    _heading("5. Психологическое состояние", HeadingLevel.HEADING_2),
+    _body(doc.ai.psych_state),
+    _heading("6. Мотивация и управление", HeadingLevel.HEADING_2),
+    _body(doc.ai.motivation.summary),
+    _body(`Работает: ${doc.ai.motivation.works}`),
+    _body(`Не работает: ${doc.ai.motivation.not_works}`),
+    _body(`Обязательно: ${doc.ai.motivation.must}`),
+    _heading("7. Недостающие данные", HeadingLevel.HEADING_2),
+    ...doc.ai.missing.map((row) =>
+      _body(`• ${row.requirement_id}: ${row.why} · ${row.what_to_pass}`)
+    ),
+    _heading("Приложение: исходные показатели", HeadingLevel.HEADING_2),
+    ...doc.scorecards.flatMap((card) =>
+      card.scales.map((scale) =>
+        _body(
+          `${positionFitAppendixScaleLabel(scale.evidence_id, scale.name)}: ${String(scale.raw)} · ${scale.level_label}`
+        )
+      )
+    ),
+  ];
+
+  const document = new Document({ sections: [{ children }] });
+  return Buffer.from(await Packer.toBuffer(document));
+}
+
+function _requirementsTable(doc: PositionFitReportDocument): Table {
+  const header = new TableRow({
+    children: ["Требование", "Тип", "Вес", "Результат", "Статус"].map((text) =>
+      _tableCell(text, true)
+    ),
+  });
+  const rows = doc.fit.requirements.map((row) => {
+    return new TableRow({
+      children: [
+        _tableCell(row.label),
+        _tableCell(row.weight >= 3 ? "обязательное" : "желательное"),
+        _tableCell(String(row.weight)),
+        _tableCell(row.comment),
+        _tableCell(positionFitRequirementStatusRu(row.status)),
+      ],
+    });
+  });
+  return new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    rows: [header, ...rows],
+  });
+}
+
+function _tableCell(text: string, header = false): TableCell {
+  return new TableCell({
+    children: [
+      new Paragraph({
+        children: [
+          new TextRun({
+            text: sanitizeDocxPlainText(text),
+            font: FONT,
+            size: BODY_SIZE,
+            bold: header,
+            color: header ? "FFFFFF" : undefined,
+          }),
+        ],
+      }),
+    ],
+    shading: header ? { fill: HEADING_COLOR } : undefined,
+    borders: {
+      top: { style: BorderStyle.SINGLE, size: 1 },
+      bottom: { style: BorderStyle.SINGLE, size: 1 },
+      left: { style: BorderStyle.SINGLE, size: 1 },
+      right: { style: BorderStyle.SINGLE, size: 1 },
+    },
+  });
+}
+
+function _heading(text: string, level: (typeof HeadingLevel)[keyof typeof HeadingLevel] = HeadingLevel.HEADING_1): Paragraph {
+  return new Paragraph({
+    heading: level,
+    children: [
+      new TextRun({
+        text: sanitizeDocxPlainText(text),
+        font: FONT,
+        size: level === HeadingLevel.HEADING_1 ? 26 : 24,
+        bold: true,
+        color: HEADING_COLOR,
+      }),
+    ],
+  });
+}
+
+function _body(text: string, options?: { bold?: boolean }): Paragraph {
+  return new Paragraph({
+    spacing: { after: 80 },
+    children: [
+      new TextRun({
+        text: sanitizeDocxPlainText(text),
+        font: FONT,
+        size: BODY_SIZE,
+        bold: options?.bold,
+      }),
+    ],
+  });
+}

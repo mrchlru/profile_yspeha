@@ -4,24 +4,25 @@ import {
   type PositionReportAiPayload,
 } from "@/lib/employeeAssessmentReport/fit/positionReportAiSchema";
 
-const STOP_WORD_PATTERNS = [
-  /\bкэттелл\b/i,
-  /\bcfit\b/i,
-  /\bmbi\b/i,
-  /\bкос\b/i,
-  /\bипв\b/i,
-  /\bизр\b/i,
-  /\bроттер\b/i,
-  /\bгерчиков\b/i,
-  /\bрукавишников\b/i,
-  /\bтомас\b/i,
-  /\bкилманн\b/i,
-  /\bвозможно\b/i,
-  /\bвероятно\b/i,
-  /\bтревожност/i,
-  /\bсаботаж/i,
-  /\bдиагноз/i,
-];
+/** Подстроки (без \\b — кириллица и латиница в одном списке). */
+const STOP_WORD_FRAGMENTS = [
+  "кэттелл",
+  "cfit",
+  "mbi",
+  "кос",
+  "ипв",
+  "изр",
+  "роттер",
+  "герчиков",
+  "рукавишников",
+  "томас",
+  "килманн",
+  "возможно",
+  "вероятно",
+  "тревожност",
+  "саботаж",
+  "диагноз",
+] as const;
 
 export type PositionReportValidationIssue = {
   code: string;
@@ -96,15 +97,62 @@ export function validatePositionReportAi(input: {
     }
   }
 
-  const blob = JSON.stringify(data).toLowerCase();
-  for (const pattern of STOP_WORD_PATTERNS) {
-    if (pattern.test(blob)) {
-      issues.push({ code: "stop_word", message: `запрещённое слово: ${pattern.source}` });
+  const blob = JSON.stringify(data);
+  for (const fragment of STOP_WORD_FRAGMENTS) {
+    if (_textHasStopFragment(blob, fragment)) {
+      issues.push({ code: "stop_word", message: `запрещённое слово: ${fragment}` });
     }
+  }
+
+  const allowedNumbers = _collectContextNumbers(input.context);
+  for (const unknown of _findUnknownNumbers(data, allowedNumbers)) {
+    issues.push({ code: "unknown_number", message: `число вне контекста: ${unknown}` });
   }
 
   if (issues.length > 0) {
     return { ok: false, issues };
   }
   return { ok: true, data };
+}
+
+function _textHasStopFragment(text: string, fragment: string): boolean {
+  const needle = fragment.toLowerCase();
+  if (needle.length <= 3) {
+    const re = new RegExp(`(?:^|[^\\p{L}])${needle}(?:$|[^\\p{L}])`, "iu");
+    return re.test(text);
+  }
+  return text.toLowerCase().includes(needle);
+}
+
+function _collectContextNumbers(context: PositionReportContext): Set<string> {
+  const raw = JSON.stringify(context);
+  const matches = raw.match(/\d+(?:[.,]\d+)?/g) ?? [];
+  const set = new Set(matches.map((part) => part.replace(",", ".")));
+  set.add("3");
+  set.add("6");
+  set.add("30");
+  set.add("12");
+  return set;
+}
+
+function _findUnknownNumbers(
+  data: PositionReportAiPayload,
+  allowed: Set<string>
+): string[] {
+  const blob = JSON.stringify(data);
+  const matches = blob.match(/\d+(?:[.,]\d+)?/g) ?? [];
+  const unknown: string[] = [];
+  for (const match of matches) {
+    const normalized = match.replace(",", ".");
+    if (/^\d{1,2}$/.test(normalized)) {
+      continue;
+    }
+    if (allowed.has(normalized) || allowed.has(match)) {
+      continue;
+    }
+    if (!unknown.includes(normalized)) {
+      unknown.push(normalized);
+    }
+  }
+  return unknown;
 }

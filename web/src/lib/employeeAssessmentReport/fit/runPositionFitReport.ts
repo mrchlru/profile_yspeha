@@ -1,13 +1,8 @@
 import { buildAuditAssesseeKey } from "@/lib/audit/auditAssesseeKey";
 import { buildFolderAssessmentAnalysis } from "@/lib/employeeAssessmentReport/buildFolderAssessmentAnalysis";
 import { computePositionFitScore } from "@/lib/employeeAssessmentReport/fit/computePositionFitScore";
-import { buildPositionFitReportFallback } from "@/lib/employeeAssessmentReport/fit/buildPositionFitReportFallback";
-import { buildPositionReportContext } from "@/lib/employeeAssessmentReport/fit/buildPositionReportContext";
-import { generatePositionFitReportWithLlm } from "@/lib/employeeAssessmentReport/fit/generatePositionFitReportWithLlm";
-import {
-  createPositionFitReport,
-  updatePositionFitReportAfterLlm,
-} from "@/lib/employeeAssessmentReport/fit/positionFitReportRepository";
+import { finalizePositionFitReportLlm } from "@/lib/employeeAssessmentReport/fit/finalizePositionFitReportLlm";
+import { createPositionFitReport } from "@/lib/employeeAssessmentReport/fit/positionFitReportRepository";
 import { loadFolderAssessmentSessions } from "@/lib/employeeAssessmentReport/scorecard/loadFolderAssessmentSessions";
 import { positionProfileV2ToV1 } from "@/lib/positionProfiles/positionProfileV2ToV1";
 import { getPositionProfileVersionRecord } from "@/lib/positionProfiles/positionProfileRepository";
@@ -60,34 +55,12 @@ export async function runPositionFitReport(input: {
     version: versionRow.version,
     title: versionRow.title,
   };
-  const llm = await generatePositionFitReportWithLlm({
+  await finalizePositionFitReportLlm({
+    reportId,
     profile: profileV2,
     fit: fit_score,
     scorecards: analysis.current,
-    sessionRef: reportId,
   });
-  if (llm.ok && !llm.usedFallback) {
-    await updatePositionFitReportAfterLlm({
-      reportId,
-      status: "done",
-      reportJson: llm.report,
-      llmMeta: llm.llmMeta,
-    });
-  } else {
-    const context = buildPositionReportContext({
-      profile: profileV2,
-      fit: fit_score,
-      scorecards: analysis.current,
-    });
-    const reportJson = llm.report ?? buildPositionFitReportFallback(context);
-    await updatePositionFitReportAfterLlm({
-      reportId,
-      status: llm.ok ? "done" : "failed",
-      reportJson,
-      llmMeta: llm.ok ? llm.llmMeta : undefined,
-      error: llm.ok ? null : llm.error,
-    });
-  }
 
   return {
     ok: true,

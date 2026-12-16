@@ -1,5 +1,6 @@
 import { Prisma } from "@/generated/prisma/client";
 
+import type { PositionReportAiPayload } from "@/lib/employeeAssessmentReport/fit/positionReportAiSchema";
 import type { PositionFitScoreResult } from "@/lib/employeeAssessmentReport/positionProfiles/positionProfileTypes";
 import { prisma } from "@/lib/prisma";
 
@@ -12,6 +13,8 @@ export type PositionFitReportListItem = {
   fit_percent: number | null;
   verdict: string;
   final: boolean;
+  hasReportText: boolean;
+  error: string | null;
 };
 
 /**
@@ -41,6 +44,8 @@ export async function listPositionFitReportsForFolder(
       fit_percent: fit.fit_percent,
       verdict: fit.verdict,
       final: fit.final,
+      hasReportText: row.reportJson !== null,
+      error: row.error,
     };
   });
 }
@@ -54,13 +59,23 @@ export async function getPositionFitReportDetail(
       createdAt: string;
       status: string;
       fit_score: PositionFitScoreResult;
+      report_json: PositionReportAiPayload | null;
       sessionIds: string[];
       positionProfileVersionId: string;
+      positionTitle: string;
+      positionVersion: number;
+      sourceFileName: string | null;
+      error: string | null;
     }
   | null
 > {
   const row = await prisma.positionFitReport.findUnique({
     where: { id: reportId },
+    include: {
+      positionProfileVersion: {
+        include: { profile: { select: { title: true } } },
+      },
+    },
   });
   if (!row) {
     return null;
@@ -71,8 +86,13 @@ export async function getPositionFitReportDetail(
     createdAt: row.createdAt.toISOString(),
     status: row.status,
     fit_score: row.fitJson as unknown as PositionFitScoreResult,
+    report_json: row.reportJson as PositionReportAiPayload | null,
     sessionIds: row.sessionIds as string[],
     positionProfileVersionId: row.positionProfileVersionId,
+    positionTitle: row.positionProfileVersion.profile.title,
+    positionVersion: row.positionProfileVersion.version,
+    sourceFileName: row.positionProfileVersion.sourceFileName,
+    error: row.error,
   };
 }
 

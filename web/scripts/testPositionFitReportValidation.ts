@@ -1,0 +1,58 @@
+/**
+ * Сценарии 7–8: валидатор заключения ИИ (без вызова LLM).
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+import { buildPositionReportContext } from "../src/lib/employeeAssessmentReport/fit/buildPositionReportContext";
+import { buildPositionFitReportFallback } from "../src/lib/employeeAssessmentReport/fit/buildPositionFitReportFallback";
+import { computePositionFitScore } from "../src/lib/employeeAssessmentReport/fit/computePositionFitScore";
+import { validatePositionReportAi } from "../src/lib/employeeAssessmentReport/fit/validatePositionReportAi";
+import type { PositionProfileV1 } from "../src/lib/employeeAssessmentReport/positionProfiles/positionProfileTypes";
+import type { ScoreCard } from "../src/lib/employeeAssessmentReport/types/scoreCardTypes";
+
+const dir = path.join(process.cwd(), "test-fixtures/position-fit");
+const scorecards = JSON.parse(
+  readFileSync(path.join(dir, "scorecards_reference.json"), "utf8")
+) as ScoreCard[];
+const profile = JSON.parse(
+  readFileSync(path.join(dir, "profile_manager_reference_v2.json"), "utf8")
+) as PositionProfileV1;
+
+const fit = computePositionFitScore({ profile, scorecards, rule_flags: [] });
+const context = buildPositionReportContext({
+  profile: {
+    ...profile,
+    duty_groups: [{ id: "d_ops", title: "Операционное управление", items: ["Контроль смен"] }],
+    requirements: profile.requirements.map((row) => ({
+      ...row,
+      evidence: row.evidence,
+      duty_refs: row.id === "r_org" ? ["d_ops"] : [],
+    })),
+    stop_factors: [],
+    goal: profile.description,
+  },
+  fit,
+  scorecards,
+});
+
+const valid = buildPositionFitReportFallback(context);
+assert.equal(validatePositionReportAi({ context, payload: valid }).ok, true);
+
+const withMethod = {
+  ...valid,
+  summary: "Кандидат по методике КОС показал средний уровень организации.",
+};
+assert.equal(validatePositionReportAi({ context, payload: withMethod }).ok, false);
+
+const withHedge = { ...valid, summary: "Возможно, кандидат подойдёт при доработке." };
+assert.equal(validatePositionReportAi({ context, payload: withHedge }).ok, false);
+
+const withFakeNumber = {
+  ...valid,
+  summary: "Соответствие по шкале IQ 512 баллов при норме из контекста.",
+};
+assert.equal(validatePositionReportAi({ context, payload: withFakeNumber }).ok, false);
+
+console.log("testPositionFitReportValidation: OK");
