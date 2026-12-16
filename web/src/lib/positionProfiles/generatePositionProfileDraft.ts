@@ -1,5 +1,9 @@
 import { z } from "zod";
 
+import {
+  anonymizeSessionRefForAi,
+  scrubPersonalDataFromTextForAi,
+} from "@/lib/employeeAssessmentReport/anonymizeSubjectForAi";
 import type {
   PositionProfileV2,
   PositionRequirementV2,
@@ -88,12 +92,13 @@ export async function generatePositionProfileDraftWithLlm(input: {
     formatPositionEvidenceDictionaryForPrompt(),
   ].join("\n");
 
-  const user = `Должность: ${input.title}\n\nТекст должностной инструкции:\n${input.sourceText}`;
+  const safeSource = scrubPersonalDataFromTextForAi(input.sourceText);
+  const user = `Должность: ${input.title}\n\nТекст должностной инструкции:\n${safeSource}`;
 
   const llm = await runPositionFitLlmJsonCall({
     call: "position_profile_d",
     promptVersion: POSITION_FIT_PROMPT_VERSION_PROFILE,
-    sessionRef: input.sessionRef,
+    sessionRef: anonymizeSessionRefForAi(input.sessionRef),
     logKind: "position_profile_d",
     responseFormat: { type: "json_object" },
     messages: [

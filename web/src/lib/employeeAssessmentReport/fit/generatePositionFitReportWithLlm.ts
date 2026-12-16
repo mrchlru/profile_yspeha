@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
+import { anonymizeSessionRefForAi } from "@/lib/employeeAssessmentReport/anonymizeSubjectForAi";
 import {
   buildPositionReportContext,
   type PositionReportContext,
@@ -47,7 +48,8 @@ export async function generatePositionFitReportWithLlm(input: {
   sessionRef: string;
 }): Promise<GeneratePositionFitReportWithLlmResult> {
   const context = buildPositionReportContext(input);
-  const llm = await _callPositionReportLlm(context, input.sessionRef);
+  const sessionRef = anonymizeSessionRefForAi(input.sessionRef);
+  const llm = await _callPositionReportLlm(context, sessionRef);
   if (!llm.ok) {
     return {
       ok: false,
@@ -68,7 +70,7 @@ export async function generatePositionFitReportWithLlm(input: {
 
   const retry = await _callPositionReportLlm(
     context,
-    input.sessionRef,
+    sessionRef,
     checked.issues.map((issue) => issue.message).join("\n")
   );
   if (!retry.ok) {
