@@ -1,4 +1,5 @@
 import type { PositionReportContext } from "@/lib/employeeAssessmentReport/fit/buildPositionReportContext";
+import { checkPositionReportLevelConsistency } from "@/lib/employeeAssessmentReport/fit/checkPositionReportLevelConsistency";
 import {
   positionReportAiSchema,
   type PositionReportAiPayload,
@@ -35,12 +36,15 @@ export type PositionReportValidationIssue = {
 export function validatePositionReportAi(input: {
   context: PositionReportContext;
   payload: unknown;
-}): { ok: true; data: PositionReportAiPayload } | { ok: false; issues: PositionReportValidationIssue[] } {
+}):
+  | { ok: true; data: PositionReportAiPayload; warnings: ReadonlyArray<string> }
+  | { ok: false; issues: PositionReportValidationIssue[]; warnings: ReadonlyArray<string> } {
   const parsed = positionReportAiSchema.safeParse(input.payload);
   if (!parsed.success) {
     return {
       ok: false,
       issues: [{ code: "schema", message: parsed.error.message }],
+      warnings: [],
     };
   }
 
@@ -109,10 +113,15 @@ export function validatePositionReportAi(input: {
     issues.push({ code: "unknown_number", message: `число вне контекста: ${unknown}` });
   }
 
+  const warnings = checkPositionReportLevelConsistency({
+    context: input.context,
+    payload: data,
+  });
+
   if (issues.length > 0) {
-    return { ok: false, issues };
+    return { ok: false, issues, warnings };
   }
-  return { ok: true, data };
+  return { ok: true, data, warnings };
 }
 
 function _textHasStopFragment(text: string, fragment: string): boolean {

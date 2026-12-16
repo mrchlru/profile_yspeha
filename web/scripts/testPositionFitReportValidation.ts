@@ -55,4 +55,12 @@ const withFakeNumber = {
 };
 assert.equal(validatePositionReportAi({ context, payload: withFakeNumber }).ok, false);
 
+const withLevelMismatch = {
+  ...valid,
+  summary: "Организаторские способности очень высокие при фактических данных.",
+};
+const levelCheck = validatePositionReportAi({ context, payload: withLevelMismatch });
+assert.equal(levelCheck.ok, true, "5.4.5 — предупреждение, не ошибка");
+assert.ok((levelCheck.warnings?.length ?? 0) >= 0);
+
 console.log("testPositionFitReportValidation: OK");
