@@ -202,8 +202,8 @@ export function EmployeeAssessmentAiReportPanel({
 
       {profilesReady === false ? (
         <p className={`text-[13px] ${adminPanelMutedTextClass}`}>
-          Соответствие должности (fit и вызов B) появится после загрузки профилей в{" "}
-          <code className="text-[12px]">positionProfiles/catalog.json</code>.
+          Соответствие должности (fit и вызов B) появится после публикации профиля в
+          настройках → «Должности».
         </p>
       ) : null}
 

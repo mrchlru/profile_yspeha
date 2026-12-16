@@ -36,6 +36,66 @@ export type PositionProfileV1 = {
   };
 };
 
+export type PositionDutyGroup = {
+  id: string;
+  title: string;
+  items: ReadonlyArray<string>;
+};
+
+export type PositionRequirementV2 = {
+  id: string;
+  label: string;
+  evidence: string | null;
+  op?: PositionRequirementOperator | "raw_gte" | "raw_lte" | "in" | "not_in" | "gte";
+  value?: string | ScoreLevel | number | ReadonlyArray<string>;
+  type: PositionRequirementType;
+  weight: number;
+  duty_refs?: ReadonlyArray<string>;
+  rationale?: string;
+  recommendation?: string;
+};
+
+export type PositionStopFactorV2 = {
+  id: string;
+  label: string;
+  evidence: string;
+  op: "gte" | "lte" | "eq" | "in" | "not_in";
+  value: number | string | ReadonlyArray<string>;
+};
+
+export type PositionProfileFormBlock = {
+  age?: string;
+  sex?: string;
+  marital_status?: string;
+  education?: string;
+  experience?: string;
+  subsystem?: string;
+  manager?: string;
+  subordinates?: string;
+  interactions?: string;
+  work_character?: string;
+  competencies?: string;
+  profsb_experience_note?: string;
+  profsb_environment_note?: string;
+  profsb_education_note?: string;
+};
+
+export type PositionProfileV2 = {
+  id: string;
+  version: number;
+  title: string;
+  goal: string;
+  duty_groups: ReadonlyArray<PositionDutyGroup>;
+  requirements: ReadonlyArray<PositionRequirementV2>;
+  stop_factors: ReadonlyArray<PositionStopFactorV2>;
+  motivation_fit?: {
+    preferred: ReadonlyArray<string>;
+    acceptable: ReadonlyArray<string>;
+    undesired: ReadonlyArray<string>;
+  };
+  form?: PositionProfileFormBlock;
+};
+
 export type PositionFitRequirementStatus = "met" | "partial" | "not_met" | "unknown";
 
 export type PositionFitRequirementResult = {

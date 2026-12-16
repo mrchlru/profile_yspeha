@@ -1,36 +1,30 @@
-import { readFileSync } from "fs";
-import path from "path";
-
 import type { PositionProfileV1 } from "@/lib/employeeAssessmentReport/positionProfiles/positionProfileTypes";
+import { positionProfileV2ToV1 } from "@/lib/positionProfiles/positionProfileV2ToV1";
+import {
+  findPublishedPositionProfile,
+  loadPublishedPositionProfilesForCatalog,
+} from "@/lib/positionProfiles/positionProfileRepository";
 
-export const POSITION_PROFILES_CATALOG_VERSION = 0;
+export const POSITION_PROFILES_CATALOG_VERSION = 1 as const;
 
 /**
- * Каталог профилей должностей. Пока пустой — HR добавит JSON позже (этап 7).
+ * Опубликованные профили должностей из БД (ТЗ этап 2).
  */
-export function loadPositionProfiles(): {
+export async function loadPositionProfiles(): Promise<{
   version: typeof POSITION_PROFILES_CATALOG_VERSION;
   profiles: ReadonlyArray<PositionProfileV1>;
-} {
-  const filePath = path.join(
-    process.cwd(),
-    "src/lib/employeeAssessmentReport/positionProfiles/catalog.json"
-  );
-  try {
-    const raw = JSON.parse(readFileSync(filePath, "utf8")) as {
-      profiles?: PositionProfileV1[];
-    };
-    const profiles = Array.isArray(raw.profiles) ? raw.profiles : [];
-    return { version: POSITION_PROFILES_CATALOG_VERSION, profiles };
-  } catch {
-    return { version: POSITION_PROFILES_CATALOG_VERSION, profiles: [] };
-  }
+}> {
+  const published = await loadPublishedPositionProfilesForCatalog();
+  return {
+    version: POSITION_PROFILES_CATALOG_VERSION,
+    profiles: published.map((p) => positionProfileV2ToV1(p)),
+  };
 }
 
 /**
- * Возвращает профиль по id или null.
+ * Возвращает опубликованный профиль по slug (id в JSON профиля).
  */
-export function findPositionProfile(profileId: string): PositionProfileV1 | null {
-  const { profiles } = loadPositionProfiles();
-  return profiles.find((p) => p.id === profileId) ?? null;
+export async function findPositionProfile(profileId: string): Promise<PositionProfileV1 | null> {
+  const profile = await findPublishedPositionProfile(profileId);
+  return profile ? positionProfileV2ToV1(profile) : null;
 }

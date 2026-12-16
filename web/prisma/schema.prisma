@@ -722,3 +722,43 @@ model SurveyFile {
   @@map("survey_file")
 }
 
+/** Должность HR: заголовок и ссылка на текущую опубликованную версию профиля. */
+model PositionProfile {
+  id               String    @id @default(cuid())
+  slug             String    @unique
+  title            String
+  archivedAt       DateTime? @map("archived_at")
+  currentVersionId String?   @unique @map("current_version_id")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  versions       PositionProfileVersion[] @relation("ProfileVersions")
+  currentVersion PositionProfileVersion?  @relation("ProfileCurrentVersion", fields: [currentVersionId], references: [id], onDelete: SetNull)
+
+  @@index([title], map: "position_profile_title_idx")
+  @@map("position_profile")
+}
+
+/** Версия профиля должности (черновик или опубликованная). */
+model PositionProfileVersion {
+  id             String    @id @default(cuid())
+  profileId      String    @map("profile_id")
+  version        Int
+  status         String
+  sourceFileName String?   @map("source_file_name")
+  sourceFileMime String?   @map("source_file_mime")
+  sourceFileData Bytes?    @map("source_file_data")
+  sourceText     String    @map("source_text") @db.Text
+  profileJson    Json      @map("profile_json")
+  llmMeta        Json?     @map("llm_meta")
+  publishedAt    DateTime? @map("published_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  profile           PositionProfile  @relation("ProfileVersions", fields: [profileId], references: [id], onDelete: Cascade)
+  currentForProfile PositionProfile? @relation("ProfileCurrentVersion")
+
+  @@unique([profileId, version], map: "position_profile_version_num_uq")
+  @@index([profileId, status], map: "position_profile_version_status_idx")
+  @@map("position_profile_version")
+}
+

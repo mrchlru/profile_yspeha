@@ -14,7 +14,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
-  const catalog = loadPositionProfiles();
+  const catalog = await loadPositionProfiles();
   return NextResponse.json({
     ready: catalog.profiles.length > 0,
     version: catalog.version,

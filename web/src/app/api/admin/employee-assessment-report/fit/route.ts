@@ -24,7 +24,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: "folderKey обязателен" }, { status: 400 });
   }
 
-  const catalog = loadPositionProfiles();
+  const catalog = await loadPositionProfiles();
   if (catalog.profiles.length === 0) {
     return NextResponse.json({
       available: false,
@@ -37,7 +37,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: "profileId обязателен" }, { status: 400 });
   }
 
-  const profile = findPositionProfile(profileId);
+  const profile = await findPositionProfile(profileId);
   if (!profile) {
     return NextResponse.json({ error: "Профиль не найден" }, { status: 404 });
   }
