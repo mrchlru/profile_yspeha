@@ -1,0 +1,500 @@
+[
+  {
+    "method_id": "rowe_decision_styles",
+    "method_name": "Стили принятия решений (Роу)",
+    "session_id": "79e3ee42-3e06-4b0a-bcf5-492f7aedefb9",
+    "completed_at": "2026-11-11T17:12:08.000Z",
+    "status": "ok",
+    "answered": 40,
+    "expected": 40,
+    "scales": [
+      {
+        "scale_id": "1",
+        "name": "ориентация на действие",
+        "raw": 14,
+        "level": "high",
+        "level_label": "Высокий",
+        "norm_band": "0–20",
+        "direction": "higher_is_better",
+        "evidence_id": "rowe.action"
+      },
+      {
+        "scale_id": "2",
+        "name": "ориентация на процесс",
+        "raw": 5,
+        "level": "low",
+        "level_label": "Низкий",
+        "norm_band": "0–20",
+        "direction": "higher_is_better",
+        "evidence_id": "rowe.process"
+      },
+      {
+        "scale_id": "3",
+        "name": "ориентация на людей",
+        "raw": 10,
+        "level": "medium",
+        "level_label": "Средний",
+        "norm_band": "0–20",
+        "direction": "higher_is_better",
+        "evidence_id": "rowe.people"
+      },
+      {
+        "scale_id": "4",
+        "name": "ориентация на перспективу, на будущее",
+        "raw": 10,
+        "level": "medium",
+        "level_label": "Средний",
+        "norm_band": "0–20",
+        "direction": "higher_is_better",
+        "evidence_id": "rowe.future"
+      }
+    ],
+    "category": {
+      "dominant": 1,
+      "dominantStyles": [
+        1
+      ]
+    },
+    "quality_flags": []
+  },
+  {
+    "method_id": "goal_pursuit_short",
+    "method_name": "Напористость в достижении цели",
+    "session_id": "79e3ee42-3e06-4b0a-bcf5-492f7aedefb9",
+    "completed_at": "2026-11-11T17:12:08.000Z",
+    "status": "ok",
+    "answered": 10,
+    "expected": 10,
+    "scales": [
+      {
+        "scale_id": "sum",
+        "name": "Сумма напористости",
+        "raw": 26,
+        "level": "high",
+        "level_label": "24–30 баллов",
+        "norm_band": "10–16 / 17–23 / 24–30",
+        "direction": "higher_is_better",
+        "evidence_id": "goal.sum"
+      }
+    ],
+    "category": null,
+    "quality_flags": []
+  },
+  {
+    "method_id": "cfit_intelligence",
+    "method_name": "Интеллект (CFIT)",
+    "session_id": "79e3ee42-3e06-4b0a-bcf5-492f7aedefb9",
+    "completed_at": "2026-11-11T17:12:08.000Z",
+    "status": "incomplete",
+    "answered": 90,
+    "expected": 92,
+    "scales": [
+      {
+        "scale_id": "iq",
+        "name": "IQ (CFIT)",
+        "raw": 90,
+        "level": "medium",
+        "level_label": "Средний (85–115)",
+        "norm_band": "85–115 средний",
+        "direction": "higher_is_better",
+        "evidence_id": "cfit.iq"
+      }
+    ],
+    "category": {
+      "correctTotal": 57,
+      "scorableTotal": 92
+    },
+    "quality_flags": [
+      "same_answer_pattern",
+      "items_not_shown",
+      "incomplete"
+    ]
+  },
+  {
+    "method_id": "strelyau_temperament_short",
+    "method_name": "Адаптивность (Стреляу)",
+    "session_id": "79e3ee42-3e06-4b0a-bcf5-492f7aedefb9",
+    "completed_at": "2026-11-11T17:12:08.000Z",
+    "status": "ok",
+    "answered": 15,
+    "expected": 15,
+    "scales": [
+      {
+        "scale_id": "flex",
+        "name": "Психологическая гибкость",
+        "raw": 7,
+        "level": "high",
+        "level_label": "6–7 баллов",
+        "norm_band": null,
+        "direction": "higher_is_better",
+        "evidence_id": "adapt.flex"
+      }
+    ],
+    "category": null,
+    "quality_flags": []
+  },
+  {
+    "method_id": "sectarianism_screening",
+    "method_name": "Сектантство (скрининг)",
+    "session_id": "79e3ee42-3e06-4b0a-bcf5-492f7aedefb9",
+    "completed_at": "2026-11-11T17:12:08.000Z",
+    "status": "ok",
+    "answered": 38,
+    "expected": 38,
+    "scales": [
+      {
+        "scale_id": "max_percent",
+        "name": "Максимальное совпадение с профилем",
+        "raw": 60,
+        "level": "low",
+        "level_label": "Не выявлено",
+        "norm_band": "порог 70%",
+        "direction": "higher_is_worse",
+        "evidence_id": "sect.max"
+      }
+    ],
+    "category": {
+      "detected": false,
+      "detectedProfiles": []
+    },
+    "quality_flags": []
+  },
+  {
+    "method_id": "rukavishnikov_burnout",
+    "method_name": "Психическое выгорание (Рукавишников)",
+    "session_id": "79e3ee42-3e06-4b0a-bcf5-492f7aedefb9",
+    "completed_at": "2026-11-11T17:12:08.000Z",
+    "status": "ok",
+    "answered": 72,
+    "expected": 72,
+    "scales": [
+      {
+        "scale_id": "PI",
+        "name": "Психоэмоциональное истощение (ПИ)",
+        "raw": 27,
+        "level": "medium",
+        "level_label": "средний уровень",
+        "norm_band": "21–39",
+        "direction": "higher_is_worse",
+        "evidence_id": "rukavishnikov.PI"
+      },
+      {
+        "scale_id": "LO",
+        "name": "Личностное отдаление (ЛО)",
+        "raw": 33,
+        "level": "high",
+        "level_label": "высокий уровень",
+        "norm_band": "32–40",
+        "direction": "higher_is_worse",
+        "evidence_id": "rukavishnikov.LO"
+      },
+      {
+        "scale_id": "PM",
+        "name": "Профессиональная мотивация (ПМ)",
+        "raw": 46,
+        "level": "medium",
+        "level_label": "средний уровень",
+        "norm_band": "40–46",
+        "direction": "higher_is_better",
+        "evidence_id": "rukavishnikov.PM"
+      },
+      {
+        "scale_id": "IPV",
+        "name": "Индекс психического выгорания (ИПВ)",
+        "raw": 106,
+        "level": "high",
+        "level_label": "высокий уровень",
+        "norm_band": "93–112",
+        "direction": "higher_is_worse",
+        "evidence_id": "rukavishnikov.IPV"
+      },
+      {
+        "scale_id": "IZR",
+        "name": "Индекс рабочей загрузки (ИЗР)",
+        "raw": 44,
+        "level": "medium",
+        "level_label": "повышенная загрузка",
+        "norm_band": "41–60",
+        "direction": "higher_is_worse",
+        "evidence_id": "rukavishnikov.IZR"
+      }
+    ],
+    "category": null,
+    "quality_flags": []
+  },
+  {
+    "method_id": "maslach_mbi",
+    "method_name": "Маслач MBI (короткая)",
+    "session_id": "79e3ee42-3e06-4b0a-bcf5-492f7aedefb9",
+    "completed_at": "2026-11-11T17:12:08.000Z",
+    "status": "ok",
+    "answered": 22,
+    "expected": 22,
+    "scales": [
+      {
+        "scale_id": "EE",
+        "name": "Эмоциональное истощение",
+        "raw": 23,
+        "level": "medium",
+        "level_label": "Средний уровень",
+        "norm_band": null,
+        "direction": "higher_is_worse",
+        "evidence_id": "maslach.EE"
+      },
+      {
+        "scale_id": "DP",
+        "name": "Деперсонализация",
+        "raw": 17,
+        "level": "high",
+        "level_label": "Высокий уровень",
+        "norm_band": null,
+        "direction": "higher_is_worse",
+        "evidence_id": "maslach.DP"
+      },
+      {
+        "scale_id": "PA",
+        "name": "Профессиональные достижения",
+        "raw": 13,
+        "level": "low",
+        "level_label": "Низкий уровень",
+        "norm_band": null,
+        "direction": "higher_is_better",
+        "evidence_id": "maslach.PA"
+      }
+    ],
+    "category": {
+      "source": "audit_step_25"
+    },
+    "quality_flags": []
+  },
+  {
+    "method_id": "kos_communicative_organizational",
+    "method_name": "КОС-1",
+    "session_id": "79e3ee42-3e06-4b0a-bcf5-492f7aedefb9",
+    "completed_at": "2026-11-11T17:12:08.000Z",
+    "status": "ok",
+    "answered": 40,
+    "expected": 40,
+    "scales": [
+      {
+        "scale_id": "communication",
+        "name": "Коммуникативные склонности",
+        "raw": 0.9,
+        "level": "very_high",
+        "level_label": "Оценка 5",
+        "norm_band": null,
+        "direction": "higher_is_better",
+        "evidence_id": "kos.communication"
+      },
+      {
+        "scale_id": "organization",
+        "name": "Организаторские склонности",
+        "raw": 0.7,
+        "level": "medium",
+        "level_label": "Оценка 3",
+        "norm_band": null,
+        "direction": "higher_is_better",
+        "evidence_id": "kos.organization"
+      }
+    ],
+    "category": null,
+    "quality_flags": []
+  },
+  {
+    "method_id": "gerchikov_motivation",
+    "method_name": "Герчиков (мотивация)",
+    "session_id": "79e3ee42-3e06-4b0a-bcf5-492f7aedefb9",
+    "completed_at": "2026-11-11T17:12:08.000Z",
+    "status": "ok",
+    "answered": 26,
+    "expected": 16,
+    "scales": [],
+    "category": {
+      "primary": "PR",
+      "secondary": "IN",
+      "counts": {
+        "IN": 6,
+        "PR": 9,
+        "PA": 5,
+        "HO": 4,
+        "ST": 4
+      }
+    },
+    "quality_flags": []
+  },
+  {
+    "method_id": "rotter_locus",
+    "method_name": "Локус контроля (Роттер)",
+    "session_id": "79e3ee42-3e06-4b0a-bcf5-492f7aedefb9",
+    "completed_at": "2026-11-11T17:12:08.000Z",
+    "status": "ok",
+    "answered": 23,
+    "expected": 23,
+    "scales": [
+      {
+        "scale_id": "locus",
+        "name": "Локус контроля",
+        "raw": 9,
+        "level": "high",
+        "level_label": "Внутренний локус",
+        "norm_band": null,
+        "direction": "neutral",
+        "evidence_id": "rotter.locus"
+      },
+      {
+        "scale_id": "responsibility_level",
+        "name": "Ответственность",
+        "raw": 16,
+        "level": "high",
+        "level_label": "Высокая ответственность (интернальный локус)",
+        "norm_band": "16+ интернальных — высокий",
+        "direction": "higher_is_better",
+        "evidence_id": "responsibility.level"
+      }
+    ],
+    "category": {
+      "locus": "internal"
+    },
+    "quality_flags": []
+  },
+  {
+    "method_id": "schubert_risk",
+    "method_name": "Шуберт (готовность к риску)",
+    "session_id": "79e3ee42-3e06-4b0a-bcf5-492f7aedefb9",
+    "completed_at": "2026-11-11T17:12:08.000Z",
+    "status": "ok",
+    "answered": 25,
+    "expected": 25,
+    "scales": [
+      {
+        "scale_id": "risk_sum",
+        "name": "Сумма готовности к риску",
+        "raw": 21,
+        "level": "high",
+        "level_label": "Свыше +20 баллов",
+        "norm_band": "−30…+20",
+        "direction": "neutral",
+        "evidence_id": "schubert.risk"
+      },
+      {
+        "scale_id": "risk_propensity",
+        "name": "Склонность к риску",
+        "raw": 21,
+        "level": "high",
+        "level_label": "Свыше +20 баллов",
+        "norm_band": null,
+        "direction": "higher_is_worse",
+        "evidence_id": "risk.propensity"
+      }
+    ],
+    "category": null,
+    "quality_flags": []
+  },
+  {
+    "method_id": "thomas_kilmann",
+    "method_name": "Томас–Килманн",
+    "session_id": "79e3ee42-3e06-4b0a-bcf5-492f7aedefb9",
+    "completed_at": "2026-11-11T17:12:08.000Z",
+    "status": "ok",
+    "answered": 30,
+    "expected": 30,
+    "scales": [
+      {
+        "scale_id": "competing",
+        "name": "Томас–Килманн: competing",
+        "raw": 7,
+        "level": "medium",
+        "level_label": "7 пар",
+        "norm_band": "5–7 оптимум",
+        "direction": "neutral",
+        "evidence_id": "thomas.competing"
+      },
+      {
+        "scale_id": "collaborating",
+        "name": "Томас–Килманн: collaborating",
+        "raw": 5,
+        "level": "medium",
+        "level_label": "5 пар",
+        "norm_band": "5–7 оптимум",
+        "direction": "neutral",
+        "evidence_id": "thomas.collaborating"
+      },
+      {
+        "scale_id": "compromising",
+        "name": "Томас–Килманн: compromising",
+        "raw": 9,
+        "level": "high",
+        "level_label": "9 пар",
+        "norm_band": "5–7 оптимум",
+        "direction": "neutral",
+        "evidence_id": "thomas.compromising"
+      },
+      {
+        "scale_id": "avoiding",
+        "name": "Томас–Килманн: avoiding",
+        "raw": 5,
+        "level": "medium",
+        "level_label": "5 пар",
+        "norm_band": "5–7 оптимум",
+        "direction": "neutral",
+        "evidence_id": "thomas.avoiding"
+      },
+      {
+        "scale_id": "accommodating",
+        "name": "Томас–Килманн: accommodating",
+        "raw": 4,
+        "level": "low",
+        "level_label": "4 пар",
+        "norm_band": "5–7 оптимум",
+        "direction": "neutral",
+        "evidence_id": "thomas.accommodating"
+      }
+    ],
+    "category": {
+      "dominant": "compromising",
+      "counts": {
+        "competing": 7,
+        "collaborating": 5,
+        "compromising": 9,
+        "avoiding": 5,
+        "accommodating": 4
+      }
+    },
+    "quality_flags": []
+  },
+  {
+    "method_id": "jenkins_type_a",
+    "method_name": "Тип А/Б (Дженкинс)",
+    "session_id": "79e3ee42-3e06-4b0a-bcf5-492f7aedefb9",
+    "completed_at": "2026-11-11T17:12:08.000Z",
+    "status": "ok",
+    "answered": 20,
+    "expected": 20,
+    "scales": [
+      {
+        "scale_id": "sum",
+        "name": "Сумма типа А/Б",
+        "raw": 22,
+        "level": "medium",
+        "level_label": "20–30 баллов",
+        "norm_band": "0–40",
+        "direction": "neutral",
+        "evidence_id": "stress.sum"
+      },
+      {
+        "scale_id": "resilience",
+        "name": "Стрессоустойчивость",
+        "raw": 22,
+        "level": "low",
+        "level_label": "Ниже среднего",
+        "norm_band": "граница типов — 20",
+        "direction": "higher_is_better",
+        "evidence_id": "stress.resilience"
+      }
+    ],
+    "category": {
+      "profile": "type_a_tendency"
+    },
+    "quality_flags": []
+  }
+]

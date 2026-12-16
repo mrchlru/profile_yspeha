@@ -1,0 +1,145 @@
+{
+  "id": "manager_reference_v2",
+  "version": 2,
+  "title": "Управляющий",
+  "description": "Эталон заключения v2 (сценарий 6)",
+  "key_tasks": [],
+  "stop_factors": [],
+  "requirements": [
+    {
+      "id": "r_org",
+      "label": "Организаторские способности",
+      "evidence": "kos.organization",
+      "op": "level_gte",
+      "value": "high",
+      "type": "must",
+      "weight": 3
+    },
+    {
+      "id": "r_comm",
+      "label": "Коммуникативные способности",
+      "evidence": "kos.communication",
+      "op": "level_gte",
+      "value": "high",
+      "type": "must",
+      "weight": 3
+    },
+    {
+      "id": "r_iq",
+      "label": "Интеллект",
+      "evidence": "cfit.iq",
+      "op": "raw_gte",
+      "value": 100,
+      "type": "must",
+      "weight": 3
+    },
+    {
+      "id": "r_resp",
+      "label": "Ответственность",
+      "evidence": "responsibility.level",
+      "op": "level_gte",
+      "value": "high",
+      "type": "must",
+      "weight": 3
+    },
+    {
+      "id": "r_risk",
+      "label": "Склонность к риску",
+      "evidence": "risk.propensity",
+      "op": "level_lte",
+      "value": "medium",
+      "type": "must",
+      "weight": 3
+    },
+    {
+      "id": "r_logic",
+      "label": "Логическое мышление",
+      "evidence": "logic.sum",
+      "op": "raw_gte",
+      "value": 50,
+      "type": "must",
+      "weight": 3
+    },
+    {
+      "id": "r_integrity",
+      "label": "Надёжность",
+      "evidence": "integrity.level",
+      "op": "level_gte",
+      "value": "high",
+      "type": "must",
+      "weight": 3
+    },
+    {
+      "id": "r_stress",
+      "label": "Стрессоустойчивость",
+      "evidence": "stress.resilience",
+      "op": "level_gte",
+      "value": "high",
+      "type": "desired",
+      "weight": 2
+    },
+    {
+      "id": "r_goal",
+      "label": "Целеустремлённость",
+      "evidence": "goal.sum",
+      "op": "level_gte",
+      "value": "high",
+      "type": "desired",
+      "weight": 2
+    },
+    {
+      "id": "r_adapt",
+      "label": "Адаптивность",
+      "evidence": "adapt.flex",
+      "op": "level_gte",
+      "value": "high",
+      "type": "desired",
+      "weight": 2
+    },
+    {
+      "id": "r_rowe",
+      "label": "Стиль действия",
+      "evidence": "rowe.action",
+      "op": "level_gte",
+      "value": "high",
+      "type": "desired",
+      "weight": 2
+    },
+    {
+      "id": "r_pi",
+      "label": "Психоэмоциональное истощение",
+      "evidence": "rukavishnikov.PI",
+      "op": "raw_lte",
+      "value": 30,
+      "type": "desired",
+      "weight": 2
+    },
+    {
+      "id": "r_pm",
+      "label": "Профессиональная мотивация",
+      "evidence": "rukavishnikov.PM",
+      "op": "raw_gte",
+      "value": 45,
+      "type": "desired",
+      "weight": 2
+    },
+    {
+      "id": "r_lo",
+      "label": "Личностное отдаление",
+      "evidence": "rukavishnikov.LO",
+      "op": "raw_lte",
+      "value": 31,
+      "type": "desired",
+      "weight": 3
+    },
+    {
+      "id": "r_process",
+      "label": "Процессный стиль решений",
+      "evidence": "rowe.process",
+      "op": "level_gte",
+      "value": "medium",
+      "type": "desired",
+      "weight": 2
+    }
+  ]
+}

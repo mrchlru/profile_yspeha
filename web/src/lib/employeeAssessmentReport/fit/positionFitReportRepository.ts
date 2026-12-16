@@ -97,3 +97,24 @@ export async function createPositionFitReport(input: {
   });
   return row.id;
 }
+
+/**
+ * Сохраняет результат ИИ и финальный статус отчёта.
+ */
+export async function updatePositionFitReportAfterLlm(input: {
+  reportId: string;
+  status: "done" | "failed";
+  reportJson: unknown;
+  llmMeta?: unknown;
+  error?: string | null;
+}): Promise<void> {
+  await prisma.positionFitReport.update({
+    where: { id: input.reportId },
+    data: {
+      status: input.status,
+      reportJson: input.reportJson as Prisma.InputJsonValue,
+      llmMeta: input.llmMeta as Prisma.InputJsonValue | undefined,
+      error: input.error ?? null,
+    },
+  });
+}

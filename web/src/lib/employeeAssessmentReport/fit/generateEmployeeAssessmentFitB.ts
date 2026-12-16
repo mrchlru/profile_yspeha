@@ -1,11 +1,12 @@
+import type { PositionReportAiPayload } from "@/lib/employeeAssessmentReport/fit/positionReportAiSchema";
 import type { PositionFitScoreResult, PositionProfileV1 } from "@/lib/employeeAssessmentReport/positionProfiles/positionProfileTypes";
 
 export type EmployeeAssessmentFitBResult =
   | {
       ok: true;
       fit_score: PositionFitScoreResult;
-      /** Вызов B (LLM) — после появления утверждённых профилей. */
-      llm_comment: null;
+      /** Текст заключения ИИ (если уже сформирован). */
+      llm_comment: PositionReportAiPayload | null;
     }
   | { ok: false; reason: "profiles_not_ready" | "profile_not_found" };
 
