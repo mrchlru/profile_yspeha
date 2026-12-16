@@ -13,6 +13,7 @@ import { screeningServerLog, zodIssuesForLog } from "@/lib/logging/screeningServ
 import { shortSessionRef } from "@/lib/logging/screeningSessionRef";
 import { finalizeProctorSessionIfNeeded } from "@/lib/proctor/buildProctorViolationsReport";
 import { runScreeningSubmitReportPipeline } from "@/lib/screening/runScreeningSubmitReportPipeline";
+import { tryEnqueuePositionFitReportAfterSubmit } from "@/lib/reportJobs/tryEnqueuePositionFitReport";
 import { prisma } from "@/lib/prisma";
 import { isFullScreeningPayloadComplete } from "@/lib/validation/stepCompletion";
 import { submitApiBodySchema } from "@/lib/validation/submitPayloadSchema";
@@ -243,6 +244,21 @@ export async function POST(
     await finalizeProctorSessionIfNeeded(payload.sessionId, TEST_KIND_SCREENING);
   } catch (err) {
     screeningServerLog("submit", "proctor_finalize_failed", {
+      sessionRef,
+      errorName: err instanceof Error ? err.name : "unknown",
+    });
+  }
+
+  try {
+    await tryEnqueuePositionFitReportAfterSubmit({
+      accessCode: payload.accessCode,
+      triggerSessionId: payload.sessionId,
+      firstName: inviteMeta?.candidateFirstName ?? step4.firstName,
+      lastName: inviteMeta?.candidateLastName ?? step4.lastName,
+      candidateFolderKey,
+    });
+  } catch (err) {
+    screeningServerLog("submit", "position_fit_enqueue_failed", {
       sessionRef,
       errorName: err instanceof Error ? err.name : "unknown",
     });

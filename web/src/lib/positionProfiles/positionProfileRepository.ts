@@ -101,6 +101,24 @@ export async function listPublishedPositionProfileOptions(): Promise<
 /**
  * Фиксирует опубликованную версию для нового приглашения.
  */
+export async function getPositionProfileVersionRecord(
+  versionId: string
+): Promise<{ id: string; version: number; profileJson: PositionProfileV2; title: string } | null> {
+  const row = await prisma.positionProfileVersion.findUnique({
+    where: { id: versionId },
+    include: { profile: { select: { title: true, slug: true } } },
+  });
+  if (!row) {
+    return null;
+  }
+  return {
+    id: row.id,
+    version: row.version,
+    profileJson: row.profileJson as unknown as PositionProfileV2,
+    title: row.profile.title,
+  };
+}
+
 export async function resolvePositionProfileForInvite(
   positionProfileId: string
 ): Promise<{ positionProfileId: string; positionProfileVersionId: string } | null> {

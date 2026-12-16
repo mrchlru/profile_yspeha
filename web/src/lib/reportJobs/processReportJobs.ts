@@ -2,6 +2,7 @@ import { screeningServerLog } from "@/lib/logging/screeningServerLog";
 import { shortSessionRef } from "@/lib/logging/screeningSessionRef";
 import { prisma } from "@/lib/prisma";
 import { runAuditReportJobFromSession } from "@/lib/reportJobs/runAuditReportJobFromSession";
+import { runPositionFitReportJob } from "@/lib/reportJobs/runPositionFitReportJob";
 
 export { tryClaimAuditReportStart } from "@/lib/reportJobs/tryClaimAuditReportStart";
 
@@ -13,6 +14,7 @@ type ClaimedJob = {
   kind: string;
   sessionId: string;
   attempts: number;
+  payload: unknown;
 };
 
 /**
@@ -47,7 +49,7 @@ async function _claimNextJob(): Promise<ClaimedJob | null> {
       FOR UPDATE SKIP LOCKED
       LIMIT 1
     )
-    RETURNING id, kind, session_id AS "sessionId", attempts
+    RETURNING id, kind, session_id AS "sessionId", attempts, payload
   `;
   return rows[0] ?? null;
 }
@@ -59,6 +61,11 @@ async function _runJob(job: ClaimedJob): Promise<void> {
       const ok = await runAuditReportJobFromSession(job.sessionId);
       if (!ok) {
         throw new Error("audit_report_job_not_runnable");
+      }
+    } else if (job.kind === "position_fit") {
+      const ok = await runPositionFitReportJob(job.payload);
+      if (!ok) {
+        throw new Error("position_fit_job_not_runnable");
       }
     } else {
       // Остальные kind: каркас до отдельных пайплайнов из очереди.

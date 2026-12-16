@@ -764,9 +764,31 @@ model PositionProfileVersion {
   profile           PositionProfile  @relation("ProfileVersions", fields: [profileId], references: [id], onDelete: Cascade)
   currentForProfile PositionProfile? @relation("ProfileCurrentVersion")
   accessInvites     AccessInvite[]
+  fitReports        PositionFitReport[]
 
   @@unique([profileId, version], map: "position_profile_version_num_uq")
   @@index([profileId, status], map: "position_profile_version_status_idx")
   @@map("position_profile_version")
+}
+
+/** Расчёт соответствия должности (этап 4 ТЗ). */
+model PositionFitReport {
+  id                       String   @id @default(cuid())
+  createdAt                DateTime @default(now()) @map("created_at")
+  updatedAt                DateTime @updatedAt @map("updated_at")
+  folderKey                String   @map("folder_key")
+  sessionIds               Json     @map("session_ids")
+  positionProfileVersionId String   @map("position_profile_version_id")
+  fitJson                  Json     @map("fit_json")
+  reportJson               Json?    @map("report_json")
+  status                   String   @default("computed")
+  error                    String?
+  llmMeta                  Json?    @map("llm_meta")
+
+  positionProfileVersion PositionProfileVersion @relation(fields: [positionProfileVersionId], references: [id], onDelete: Restrict)
+
+  @@index([folderKey, createdAt], map: "position_fit_report_folder_created_idx")
+  @@index([positionProfileVersionId], map: "position_fit_report_version_idx")
+  @@map("position_fit_report")
 }
 

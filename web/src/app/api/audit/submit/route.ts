@@ -22,6 +22,7 @@ import { mergeAuditSubmitAnswers } from "@/lib/audit/mergeAuditSubmitAnswers";
 import { resolveStep4DataForAuditSubmit } from "@/lib/audit/resolveStep4DataForAuditSubmit";
 import { runAuditSubmitReportPipeline } from "@/lib/audit/runAuditSubmitReportPipeline";
 import { enqueueReportJob } from "@/lib/reportJobs/enqueueReportJob";
+import { tryEnqueuePositionFitReportAfterSubmit } from "@/lib/reportJobs/tryEnqueuePositionFitReport";
 import { tryClaimAuditReportStart } from "@/lib/reportJobs/processReportJobs";
 import type { Step4Data } from "@/lib/step4/step4Types";
 import { auditSubmitBodySchema } from "@/lib/validation/auditSubmitSchema";
@@ -207,6 +208,21 @@ export async function POST(
     await enqueueReportJob({ kind: "audit", sessionId: payload.sessionId });
   } catch (err) {
     screeningServerLog("audit_submit", "report_job_enqueue_failed", {
+      sessionRef,
+      errorName: err instanceof Error ? err.name : "unknown",
+    });
+  }
+
+  try {
+    await tryEnqueuePositionFitReportAfterSubmit({
+      accessCode: payload.accessCode,
+      triggerSessionId: payload.sessionId,
+      firstName: payload.firstName,
+      lastName: payload.lastName,
+      candidateFolderKey,
+    });
+  } catch (err) {
+    screeningServerLog("audit_submit", "position_fit_enqueue_failed", {
       sessionRef,
       errorName: err instanceof Error ? err.name : "unknown",
     });

@@ -120,6 +120,8 @@ export type PositionFitScoreResult = {
   fit_percent: number | null;
   unknown_weight_share: number;
   verdict: PositionFitVerdict;
+  /** false — есть обязательное требование без данных (вердикт не окончательный). */
+  final: boolean;
   stop_factors_triggered: ReadonlyArray<string>;
   requirements: ReadonlyArray<PositionFitRequirementResult>;
 };

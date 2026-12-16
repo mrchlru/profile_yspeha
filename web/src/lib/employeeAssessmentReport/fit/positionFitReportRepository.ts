@@ -1,0 +1,99 @@
+import { Prisma } from "@/generated/prisma/client";
+
+import type { PositionFitScoreResult } from "@/lib/employeeAssessmentReport/positionProfiles/positionProfileTypes";
+import { prisma } from "@/lib/prisma";
+
+export type PositionFitReportListItem = {
+  id: string;
+  createdAt: string;
+  status: string;
+  positionTitle: string;
+  positionVersion: number;
+  fit_percent: number | null;
+  verdict: string;
+  final: boolean;
+};
+
+/**
+ * Список сохранённых расчётов fit по папке (новые сверху).
+ */
+export async function listPositionFitReportsForFolder(
+  folderKey: string
+): Promise<PositionFitReportListItem[]> {
+  const rows = await prisma.positionFitReport.findMany({
+    where: { folderKey },
+    orderBy: { createdAt: "desc" },
+    take: 20,
+    include: {
+      positionProfileVersion: {
+        include: { profile: { select: { title: true } } },
+      },
+    },
+  });
+  return rows.map((row) => {
+    const fit = row.fitJson as unknown as PositionFitScoreResult;
+    return {
+      id: row.id,
+      createdAt: row.createdAt.toISOString(),
+      status: row.status,
+      positionTitle: row.positionProfileVersion.profile.title,
+      positionVersion: row.positionProfileVersion.version,
+      fit_percent: fit.fit_percent,
+      verdict: fit.verdict,
+      final: fit.final,
+    };
+  });
+}
+
+export async function getPositionFitReportDetail(
+  reportId: string
+): Promise<
+  | {
+      id: string;
+      folderKey: string;
+      createdAt: string;
+      status: string;
+      fit_score: PositionFitScoreResult;
+      sessionIds: string[];
+      positionProfileVersionId: string;
+    }
+  | null
+> {
+  const row = await prisma.positionFitReport.findUnique({
+    where: { id: reportId },
+  });
+  if (!row) {
+    return null;
+  }
+  return {
+    id: row.id,
+    folderKey: row.folderKey,
+    createdAt: row.createdAt.toISOString(),
+    status: row.status,
+    fit_score: row.fitJson as unknown as PositionFitScoreResult,
+    sessionIds: row.sessionIds as string[],
+    positionProfileVersionId: row.positionProfileVersionId,
+  };
+}
+
+/**
+ * Сохраняет новый расчёт (старые не удаляются).
+ */
+export async function createPositionFitReport(input: {
+  folderKey: string;
+  sessionIds: ReadonlyArray<string>;
+  positionProfileVersionId: string;
+  fit_score: PositionFitScoreResult;
+}): Promise<string> {
+  const row = await prisma.positionFitReport.create({
+    data: {
+      folderKey: input.folderKey,
+      sessionIds: [...input.sessionIds],
+      positionProfileVersionId: input.positionProfileVersionId,
+      fitJson: input.fit_score as unknown as Prisma.InputJsonValue,
+      status: "computed",
+    },
+    select: { id: true },
+  });
+  return row.id;
+}

@@ -42,6 +42,7 @@ import {
 import { formatPersonMetaLine, formatPersonName } from "@/lib/admin/formatPersonDisplay";
 import { ExportFolderAnswersJsonButton } from "@/components/admin/ExportFolderAnswersJsonButton";
 import { EmployeeAssessmentAiReportPanel } from "@/components/admin/EmployeeAssessmentAiReportPanel";
+import { EmployeePositionFitPanel } from "@/components/admin/EmployeePositionFitPanel";
 import { useAdminSession } from "@/hooks/useAdminSession";
 import {
   ADMIN_EMPLOYEE_ASSESSMENT_LABEL,
@@ -277,7 +278,12 @@ export function EmployeeFolderView(): React.ReactElement {
         </div>
       </div>
 
-      {isFullAdmin ? <EmployeeAssessmentAiReportPanel folderKey={folderKey} /> : null}
+      {isFullAdmin ? (
+        <>
+          <EmployeePositionFitPanel folderKey={folderKey} />
+          <EmployeeAssessmentAiReportPanel folderKey={folderKey} />
+        </>
+      ) : null}
 
       <AdminFolderSectionNav
         visible={{

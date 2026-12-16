@@ -44,6 +44,11 @@ export function computePositionFitScore(input: {
 
   let verdict: PositionFitVerdict = "does_not_fit";
   let fit_percent: number | null = null;
+  const mustIds = new Set(input.profile.requirements.filter((r) => r.type === "must").map((r) => r.id));
+  const mustUnknown = requirements.some(
+    (r) => mustIds.has(r.requirement_id) && r.status === "unknown"
+  );
+  const final = !mustUnknown;
 
   if (unknownShare > POSITION_FIT_VERDICT_THRESHOLDS.unknownWeightMaxShare) {
     verdict = "insufficient_data";
@@ -65,6 +70,7 @@ export function computePositionFitScore(input: {
     fit_percent,
     unknown_weight_share: Math.round(unknownShare * 1000) / 1000,
     verdict,
+    final,
     stop_factors_triggered,
     requirements,
   };

@@ -6,7 +6,8 @@ export type ReportJobKind =
   | "attestation"
   | "specialist_screening"
   | "burnout_post"
-  | "prof_sb_post";
+  | "prof_sb_post"
+  | "position_fit";
 
 /**
  * Ставит задание в очередь (идемпотентно по kind+sessionId).
