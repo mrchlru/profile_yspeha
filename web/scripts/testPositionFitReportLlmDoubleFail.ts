@@ -1,5 +1,6 @@
 /**
- * Сценарий 8: двойная неудача валидации → шаблонный отчёт.
+ * Сценарий 8: нарушения валидатора → retry; двойная неудача → fallback;
+ * invalid JSON ×2; тревожность; успешный retry.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -12,6 +13,7 @@ import {
   positionFitLlmTestMeta,
   resolvePositionFitReportLlmValidation,
 } from "../src/lib/employeeAssessmentReport/fit/resolvePositionFitReportLlmValidation";
+import { validatePositionReportAi } from "../src/lib/employeeAssessmentReport/fit/validatePositionReportAi";
 import type { PositionProfileV1 } from "../src/lib/employeeAssessmentReport/positionProfiles/positionProfileTypes";
 import type { ScoreCard } from "../src/lib/employeeAssessmentReport/types/scoreCardTypes";
 
@@ -22,6 +24,9 @@ const scorecards = JSON.parse(
 const profile = JSON.parse(
   readFileSync(path.join(dir, "profile_manager_reference_v2.json"), "utf8")
 ) as PositionProfileV1;
+const validPayload = JSON.parse(
+  readFileSync(path.join(dir, "report_ai_reference.json"), "utf8")
+) as ReturnType<typeof buildPositionFitReportFallback>;
 
 const fit = computePositionFitScore({ profile, scorecards, rule_flags: [] });
 const context = buildPositionReportContext({
@@ -40,25 +45,54 @@ const context = buildPositionReportContext({
   scorecards,
 });
 
-const valid = buildPositionFitReportFallback(context);
 const meta = positionFitLlmTestMeta();
-const invalidA = { ...valid, summary: "Возможно, кандидат подойдёт." };
-const invalidB = { ...valid, summary: "Кандидат по методике КОС показал средний уровень." };
+const valid = buildPositionFitReportFallback(context);
 
-const outcome = resolvePositionFitReportLlmValidation({
+function assertRejects(summary: string, label: string): void {
+  const checked = validatePositionReportAi({
+    context,
+    payload: { ...valid, summary },
+  });
+  assert.equal(checked.ok, false, label);
+}
+
+assertRejects("Кандидат по методике КОС показал средний уровень.", "методика");
+assertRejects("Соответствие по шкале 512 баллов.", "число вне контекста");
+assertRejects("Возможно, кандидат подойдёт.", "смягчитель");
+assertRejects("Высокая тревожность мешает работе.", "тревожность");
+
+const doubleJsonFail = resolvePositionFitReportLlmValidation({
   context,
   attempts: [
-    { ok: true, data: invalidA, meta },
-    { ok: true, data: invalidB, meta },
+    { ok: false, error: "JSON не прошёл проверку: Unexpected token" },
+    { ok: false, error: "JSON не прошёл проверку: Unexpected end" },
   ],
 });
+assert.equal(doubleJsonFail.ok, false);
+assert.equal(doubleJsonFail.usedFallback, true);
 
-assert.equal(outcome.ok, false);
-assert.equal(outcome.usedFallback, true);
-assert.ok(outcome.error.length > 0);
-assert.equal(
-  JSON.stringify(outcome.report.summary),
-  JSON.stringify(buildPositionFitReportFallback(context).summary)
-);
+const doubleValidationFail = resolvePositionFitReportLlmValidation({
+  context,
+  attempts: [
+    { ok: true, data: { ...valid, summary: "Возможно, кандидат подойдёт." }, meta },
+    {
+      ok: true,
+      data: { ...valid, summary: "Кандидат по методике КОС показал средний уровень." },
+      meta,
+    },
+  ],
+});
+assert.equal(doubleValidationFail.ok, false);
+assert.equal(doubleValidationFail.usedFallback, true);
+
+const retryOk = resolvePositionFitReportLlmValidation({
+  context,
+  attempts: [
+    { ok: true, data: { ...valid, summary: "Возможно, кандидат подойдёт." }, meta },
+    { ok: true, data: validPayload, meta },
+  ],
+});
+assert.equal(retryOk.ok, true);
+assert.equal(retryOk.usedFallback, false);
 
 console.log("testPositionFitReportLlmDoubleFail: OK");
