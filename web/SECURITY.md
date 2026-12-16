@@ -62,9 +62,9 @@
 |------------|------------|
 | `TEAMOROUTER_API_KEY` | Ключ TeamoRouter (`sk-teamo-…`, только сервер); без `NEXT_PUBLIC_` |
 | `POSITION_FIT_MODEL` | Модель для `position_profile_d` и `position_report_e`; по умолчанию `claude-opus-5-5` (`TEAMOROUTER_DEFAULT_MODEL_OPUS`) |
-| `TEAMOROUTER_BASE_URL` | OpenAI-compatible база; по умолчанию `https://api.teamorouter.com/v1` |
+| `TEAMOROUTER_BASE_URL` | Корень API без обязательного `/v1`; по умолчанию `https://api.teamorouter.com` |
 
-Вызовы заключения о должности **всегда** идут через TeamoRouter (Chat Completions); при отсутствии ключа — ошибка «Не задан ключ TeamoRouter». Документация API: https://teamorouter.com/docs/api-integration
+Вызовы заключения о должности **всегда** идут через TeamoRouter **Anthropic Messages** (`POST /v1/messages`, модель `claude-opus-5-5`); при отсутствии ключа — ошибка «Не задан ключ TeamoRouter». Документация: https://teamorouter.com/docs/messages
 
 Опционально для старого ИИ-отчёта оценки сотрудника: `OPENROUTER_API_KEY` / `EMPLOYEE_ASSESSMENT_LLM_PROVIDER=openrouter` (не для заключения о должности).
 

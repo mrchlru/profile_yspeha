@@ -35,7 +35,7 @@ export const EMPLOYEE_ASSESSMENT_PROMPT_VERSION = "report.system.v1" as const;
 export const OPENROUTER_DEFAULT_MODEL_OPUS = "anthropic/claude-opus-4.5" as const;
 export const OPENROUTER_DEFAULT_MODEL_SONNET = "anthropic/claude-sonnet-4.5" as const;
 
-/** Claude Opus 5.5 в каталоге TeamoRouter (OpenAI-compatible). */
+/** Claude Opus 5.5 в каталоге TeamoRouter (Anthropic Messages). */
 export const TEAMOROUTER_DEFAULT_MODEL_OPUS = "claude-opus-5-5" as const;
 
 /**
@@ -164,7 +164,7 @@ export function readEmployeeAssessmentLlmEnvStatus(): EmployeeAssessmentLlmEnvSt
   const active = resolveEmployeeAssessmentLlmProvider();
   const orBase = process.env.OPENROUTER_BASE_URL?.trim() || "https://openrouter.ai/api";
   const teamoBase =
-    process.env.TEAMOROUTER_BASE_URL?.trim() || "https://api.teamorouter.com/v1";
+    process.env.TEAMOROUTER_BASE_URL?.trim() || "https://api.teamorouter.com";
   return {
     providerPreference: preference,
     providerActive: active,

@@ -1,9 +1,5 @@
 import type { OpenAiChatMessage } from "@/lib/ai/openaiHttp";
-import {
-  classifyOpenAiHttpError,
-  parseOpenAiChatCompletionJson,
-  readResponseBodySnippet,
-} from "@/lib/ai/openaiHttp";
+import { readResponseBodySnippet } from "@/lib/ai/openaiHttp";
 import {
   isPositionFitLlmCall,
   resolveEmployeeAssessmentLlmModel,
@@ -12,15 +8,18 @@ import {
 } from "@/lib/llm/employeeAssessmentLlmConfig";
 import type { PositionFitLlmCallMeta } from "@/lib/llm/positionFitLlmTypes";
 import {
-  buildTeamoRouterChatRequestBody,
-  teamoRouterChatCompletionsUrl,
+  buildTeamoRouterMessagesBody,
+  parseTeamoRouterErrorSnippet,
+  parseTeamoRouterMessageText,
+  parseTeamoRouterMessageUsage,
+  teamoRouterAnthropicHeaders,
   teamoRouterFetch,
-  teamoRouterRequestHeaders,
+  teamoRouterMessagesUrl,
 } from "@/lib/llm/teamoRouterHttp";
 import { screeningServerLog } from "@/lib/logging/screeningServerLog";
 
 const POSITION_FIT_TEMPERATURE = 0.2;
-const POSITION_FIT_MAX_COMPLETION_TOKENS = 8000;
+const POSITION_FIT_MAX_TOKENS = 8000;
 const POSITION_FIT_TIMEOUT_MS = 120_000;
 const RETRY_DELAYS_MS = [5_000, 15_000] as const;
 
@@ -55,7 +54,7 @@ export type PositionFitJsonParseResult<T> =
   | { ok: false; error: string };
 
 /**
- * Вызов TeamoRouter для заключения о должности (Claude Opus через OpenAI-compatible API).
+ * Вызов TeamoRouter для заключения о должности (Claude через Anthropic Messages API).
  */
 export async function runPositionFitLlmCompletion(
   input: PositionFitLlmCompletionInput
@@ -97,15 +96,14 @@ export async function runPositionFitLlmCompletion(
   }
 
   const body = JSON.stringify(
-    buildTeamoRouterChatRequestBody({
+    buildTeamoRouterMessagesBody({
       model,
       messages: input.messages,
-      responseFormat: input.responseFormat,
+      maxTokens: POSITION_FIT_MAX_TOKENS,
       temperature: POSITION_FIT_TEMPERATURE,
-      maxCompletionTokens: POSITION_FIT_MAX_COMPLETION_TOKENS,
     })
   );
-  const headers = teamoRouterRequestHeaders(apiKey);
+  const headers = teamoRouterAnthropicHeaders(apiKey);
   const started = Date.now();
   let lastStatus: number | null = null;
   let lastSnippet = "";
@@ -115,7 +113,7 @@ export async function runPositionFitLlmCompletion(
       await _sleep(RETRY_DELAYS_MS[attempt - 1] ?? 15_000);
     }
     try {
-      const res = await teamoRouterFetch(teamoRouterChatCompletionsUrl(), {
+      const res = await teamoRouterFetch(teamoRouterMessagesUrl(), {
         method: "POST",
         headers,
         body,
@@ -125,31 +123,34 @@ export async function runPositionFitLlmCompletion(
 
       if (!res.ok) {
         lastSnippet = await readResponseBodySnippet(res);
+        const parsedErr = parseTeamoRouterErrorSnippet(lastSnippet);
         const retriable = res.status === 429 || res.status >= 500;
         if (retriable && attempt < RETRY_DELAYS_MS.length) {
           continue;
         }
-        const meta = _errorMeta(baseMeta, started, lastStatus, "LLM вернул ошибку HTTP");
+        const meta = _errorMeta(baseMeta, started, lastStatus, parsedErr.message);
         screeningServerLog(input.logKind, "http_error", {
           call: input.call,
           sessionRef: input.sessionRef,
           status: res.status,
           attempt,
+          hint: parsedErr.hint,
+          errorSnippet: lastSnippet.slice(0, 400),
         });
         return {
           ok: false,
           model,
           durationMs: meta.durationMs,
-          error: meta.error ?? "LLM вернул ошибку HTTP",
-          hint: classifyOpenAiHttpError(res.status, lastSnippet),
+          error: parsedErr.message,
+          hint: parsedErr.hint,
           meta,
         };
       }
 
       const json: unknown = await res.json();
-      const parsed = parseOpenAiChatCompletionJson(json);
-      const usage = _parseUsage(json);
-      if (!parsed?.text) {
+      const text = parseTeamoRouterMessageText(json);
+      const usage = parseTeamoRouterMessageUsage(json);
+      if (!text) {
         const meta = _errorMeta(baseMeta, started, res.status, "Пустой ответ модели");
         meta.promptTokens = usage.promptTokens;
         meta.completionTokens = usage.completionTokens;
@@ -179,7 +180,7 @@ export async function runPositionFitLlmCompletion(
         promptTokens: meta.promptTokens,
         completionTokens: meta.completionTokens,
       });
-      return { ok: true, text: parsed.text, model, durationMs: meta.durationMs, meta };
+      return { ok: true, text, model, durationMs: meta.durationMs, meta };
     } catch (err) {
       const isTimeout = err instanceof Error && err.name === "TimeoutError";
       if (attempt < RETRY_DELAYS_MS.length && !isTimeout) {
@@ -213,7 +214,7 @@ export async function runPositionFitLlmCompletion(
     model,
     durationMs: meta.durationMs,
     error: meta.error ?? "Не удалось получить ответ LLM",
-    hint: lastSnippet ? classifyOpenAiHttpError(lastStatus ?? 0, lastSnippet) : null,
+    hint: lastSnippet ? parseTeamoRouterErrorSnippet(lastSnippet).hint : null,
     meta,
   };
 }
@@ -287,24 +288,6 @@ function _errorMeta(
     status: "error",
     httpStatus,
     error,
-  };
-}
-
-function _parseUsage(json: unknown): {
-  promptTokens: number | null;
-  completionTokens: number | null;
-} {
-  if (!json || typeof json !== "object") {
-    return { promptTokens: null, completionTokens: null };
-  }
-  const usage = (json as { usage?: unknown }).usage;
-  if (!usage || typeof usage !== "object") {
-    return { promptTokens: null, completionTokens: null };
-  }
-  const row = usage as { prompt_tokens?: unknown; completion_tokens?: unknown };
-  return {
-    promptTokens: typeof row.prompt_tokens === "number" ? row.prompt_tokens : null,
-    completionTokens: typeof row.completion_tokens === "number" ? row.completion_tokens : null,
   };
 }
 
