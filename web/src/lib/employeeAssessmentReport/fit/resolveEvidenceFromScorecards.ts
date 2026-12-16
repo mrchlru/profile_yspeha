@@ -32,6 +32,48 @@ export function resolveEvidenceFromScorecards(
         method_id: card.method_id,
       };
     }
+    if (evidenceId === "thomas.dominant" && card.method_id === "thomas_kilmann") {
+      return {
+        evidence_id: evidenceId,
+        scale: null,
+        category: card.category,
+        method_id: card.method_id,
+      };
+    }
+    if (evidenceId === "keirsey.type" && card.method_id === "keirsey_temperament") {
+      return {
+        evidence_id: evidenceId,
+        scale: null,
+        category: card.category,
+        method_id: card.method_id,
+      };
+    }
+  }
+  return null;
+}
+
+/** Код категории для `in` / `not_in` (мотивация, конфликт, психотип). */
+export function readCategoryCodeForEvidence(
+  resolved: ResolvedEvidence,
+  evidenceId: string,
+  rank: "primary" | "secondary"
+): string | null {
+  const category = resolved.category;
+  if (!category) {
+    return null;
+  }
+  if (evidenceId.startsWith("gerchikov.")) {
+    const key = rank === "primary" ? "primary" : "secondary";
+    const raw = category[key];
+    return raw === null || raw === undefined ? null : String(raw).trim();
+  }
+  if (evidenceId === "thomas.dominant") {
+    const raw = category.dominant;
+    return raw === null || raw === undefined ? null : String(raw).trim();
+  }
+  if (evidenceId === "keirsey.type") {
+    const raw = category.type ?? category.keirsey_type ?? category.code;
+    return raw === null || raw === undefined ? null : String(raw).trim();
   }
   return null;
 }

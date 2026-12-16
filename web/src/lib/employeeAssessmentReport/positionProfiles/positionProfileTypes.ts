@@ -2,14 +2,21 @@ import type { ScoreLevel } from "@/lib/employeeAssessmentReport/types/scoreCardT
 
 export type PositionRequirementType = "must" | "desired";
 
-export type PositionRequirementOperator = "level_gte" | "level_lte" | "eq";
+export type PositionRequirementOperator =
+  | "level_gte"
+  | "level_lte"
+  | "eq"
+  | "raw_gte"
+  | "raw_lte"
+  | "in"
+  | "not_in";
 
 export type PositionRequirement = {
   id: string;
   label: string;
   evidence: string;
   op: PositionRequirementOperator;
-  value: string | ScoreLevel;
+  value: string | ScoreLevel | number | ReadonlyArray<string>;
   type: PositionRequirementType;
   weight: number;
 };
@@ -19,6 +26,8 @@ export type PositionStopFactor = {
   label: string;
   risk_id: string;
   level_gte: "medium" | "high";
+  /** Порог по сырому баллу (стоп-факторы профиля v2). */
+  raw_threshold?: number;
 };
 
 export type PositionProfileV1 = {
@@ -105,6 +114,8 @@ export type PositionFitRequirementResult = {
   comment: string;
   evidence: ReadonlyArray<string>;
   weight: number;
+  /** Предупреждение о качестве данных ScoreCard (на процент не влияет). */
+  data_warning?: string;
 };
 
 export type PositionFitVerdict =
@@ -112,6 +123,15 @@ export type PositionFitVerdict =
   | "fits_with_conditions"
   | "does_not_fit"
   | "insufficient_data";
+
+export type PositionFitMotivationBucket = "preferred" | "acceptable" | "undesired" | "unknown";
+
+export type PositionFitMotivationFitResult = {
+  leading: string | null;
+  secondary: string | null;
+  leading_bucket: PositionFitMotivationBucket;
+  secondary_bucket: PositionFitMotivationBucket;
+};
 
 export type PositionFitScoreResult = {
   profile_id: string;
@@ -124,4 +144,6 @@ export type PositionFitScoreResult = {
   final: boolean;
   stop_factors_triggered: ReadonlyArray<string>;
   requirements: ReadonlyArray<PositionFitRequirementResult>;
+  /** Не входит в процент соответствия (ТЗ этап 4). */
+  motivation_fit?: PositionFitMotivationFitResult;
 };

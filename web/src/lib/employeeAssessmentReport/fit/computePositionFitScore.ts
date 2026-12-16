@@ -1,6 +1,15 @@
 import { POSITION_FIT_VERDICT_THRESHOLDS } from "@/lib/employeeAssessmentReport/fit/positionFitConfig";
-import { resolveEvidenceFromScorecards } from "@/lib/employeeAssessmentReport/fit/resolveEvidenceFromScorecards";
+import {
+  formatScorecardQualityWarning,
+  positionEvidenceRawPartialMargin,
+} from "@/lib/employeeAssessmentReport/fit/positionEvidenceRawMargins";
+import {
+  readCategoryCodeForEvidence,
+  resolveEvidenceFromScorecards,
+} from "@/lib/employeeAssessmentReport/fit/resolveEvidenceFromScorecards";
 import type {
+  PositionFitMotivationBucket,
+  PositionFitMotivationFitResult,
   PositionFitRequirementResult,
   PositionFitScoreResult,
   PositionFitVerdict,
@@ -39,6 +48,7 @@ export function computePositionFitScore(input: {
 
   const stop_factors_triggered = _evaluateStopFactors(
     input.profile,
+    input.scorecards,
     input.rule_flags
   );
 
@@ -63,6 +73,8 @@ export function computePositionFitScore(input: {
     );
   }
 
+  const motivation_fit = _evaluateMotivationFit(input.profile, input.scorecards);
+
   return {
     profile_id: input.profile.id,
     profile_version: input.profile.version,
@@ -73,6 +85,7 @@ export function computePositionFitScore(input: {
     final,
     stop_factors_triggered,
     requirements,
+    ...(motivation_fit ? { motivation_fit } : {}),
   };
 }
 
@@ -114,14 +127,27 @@ function _evaluateRequirement(
   scorecards: ReadonlyArray<ScoreCard>
 ): PositionFitRequirementResult {
   const resolved = resolveEvidenceFromScorecards(scorecards, req.evidence);
+  const scorecard = _findScorecardForEvidence(scorecards, req.evidence);
+  const data_warning =
+    scorecard && scorecard.status !== "ok"
+      ? formatScorecardQualityWarning(scorecard.quality_flags) ?? "Качество данных: методика неполная"
+      : scorecard
+        ? formatScorecardQualityWarning(scorecard.quality_flags) ?? undefined
+        : undefined;
+
+  const base = {
+    requirement_id: req.id,
+    label: req.label,
+    evidence: [req.evidence],
+    weight: req.weight,
+    ...(data_warning ? { data_warning } : {}),
+  };
+
   if (!resolved) {
     return {
-      requirement_id: req.id,
-      label: req.label,
+      ...base,
       status: "unknown",
       comment: "Нет данных по методике",
-      evidence: [],
-      weight: req.weight,
     };
   }
 
@@ -132,12 +158,9 @@ function _evaluateRequirement(
     const scale = resolved.scale;
     if (!scale) {
       return {
-        requirement_id: req.id,
-        label: req.label,
+        ...base,
         status: "unknown",
         comment: "Показатель не найден в ScoreCard",
-        evidence: [req.evidence],
-        weight: req.weight,
       };
     }
     const actual = LEVEL_RANK[String(scale.level) as ScoreLevel] ?? null;
@@ -153,7 +176,7 @@ function _evaluateRequirement(
       } else {
         status = "not_met";
       }
-      comment = `${scale.level_label} (сырой ${scale.raw})`;
+      comment = `${scale.level_label} (сырой ${String(scale.raw)})`;
     } else {
       if (actual <= target) {
         status = "met";
@@ -162,7 +185,70 @@ function _evaluateRequirement(
       } else {
         status = "not_met";
       }
-      comment = `${scale.level_label} (сырой ${scale.raw})`;
+      comment = `${scale.level_label} (сырой ${String(scale.raw)})`;
+    }
+  } else if (req.op === "raw_gte" || req.op === "raw_lte") {
+    const scale = resolved.scale;
+    const threshold = typeof req.value === "number" ? req.value : Number(req.value);
+    if (!scale || Number.isNaN(threshold)) {
+      return {
+        ...base,
+        status: "unknown",
+        comment: "Нет сырого показателя или порога",
+      };
+    }
+    const raw = Number(scale.raw);
+    const margin = positionEvidenceRawPartialMargin(req.evidence);
+    if (req.op === "raw_gte") {
+      if (raw >= threshold) {
+        status = "met";
+      } else if (raw >= threshold - margin) {
+        status = "partial";
+      } else {
+        status = "not_met";
+      }
+      comment = `не ниже ${String(threshold)}: фактически ${String(raw)}`;
+    } else {
+      if (raw <= threshold) {
+        status = "met";
+      } else if (raw <= threshold + margin) {
+        status = "partial";
+      } else {
+        status = "not_met";
+      }
+      comment = `не выше ${String(threshold)}: фактически ${String(raw)}`;
+    }
+  } else if (req.op === "in" || req.op === "not_in") {
+    const allowed = _normalizeCategoryList(req.value);
+    const leading = readCategoryCodeForEvidence(resolved, req.evidence, "primary");
+    const secondary = readCategoryCodeForEvidence(resolved, req.evidence, "secondary");
+    if (!leading && !secondary) {
+      return {
+        ...base,
+        status: "unknown",
+        comment: "Категория не определена",
+      };
+    }
+    const leadingMatch = leading ? _categoryInList(leading, allowed) : false;
+    const secondaryMatch = secondary ? _categoryInList(secondary, allowed) : false;
+    if (req.op === "in") {
+      if (leadingMatch) {
+        status = "met";
+      } else if (secondaryMatch) {
+        status = "partial";
+      } else {
+        status = "not_met";
+      }
+      comment = `норма: ${allowed.join(", ")}; ведущий: ${leading ?? "—"}; второй: ${secondary ?? "—"}`;
+    } else {
+      if (leadingMatch) {
+        status = "not_met";
+      } else if (secondaryMatch) {
+        status = "partial";
+      } else {
+        status = "met";
+      }
+      comment = `недопустимо: ${allowed.join(", ")}; ведущий: ${leading ?? "—"}; второй: ${secondary ?? "—"}`;
     }
   } else if (req.op === "eq") {
     const expected = String(req.value).toLowerCase();
@@ -180,22 +266,27 @@ function _evaluateRequirement(
   }
 
   return {
-    requirement_id: req.id,
-    label: req.label,
+    ...base,
     status,
     comment,
-    evidence: [req.evidence],
-    weight: req.weight,
   };
 }
 
 function _evaluateStopFactors(
   profile: PositionProfileV1,
+  scorecards: ReadonlyArray<ScoreCard>,
   rule_flags: ReadonlyArray<RiskRuleFlag>
 ): string[] {
   const rank = { low: 0, medium: 1, high: 2, not_assessed: -1 };
   const triggered: string[] = [];
   for (const stop of profile.stop_factors) {
+    if (stop.raw_threshold !== undefined) {
+      const resolved = resolveEvidenceFromScorecards(scorecards, stop.risk_id);
+      if (resolved?.scale && Number(resolved.scale.raw) >= stop.raw_threshold) {
+        triggered.push(stop.id);
+      }
+      continue;
+    }
     const flag = rule_flags.find((r) => r.rule_id === stop.risk_id);
     if (!flag || flag.level === "not_assessed") {
       continue;
@@ -207,4 +298,88 @@ function _evaluateStopFactors(
     }
   }
   return triggered;
+}
+
+function _evaluateMotivationFit(
+  profile: PositionProfileV1,
+  scorecards: ReadonlyArray<ScoreCard>
+): PositionFitMotivationFitResult | null {
+  if (!profile.motivation_fit) {
+    return null;
+  }
+  const resolved = resolveEvidenceFromScorecards(scorecards, "gerchikov.primary");
+  if (!resolved) {
+    return {
+      leading: null,
+      secondary: null,
+      leading_bucket: "unknown",
+      secondary_bucket: "unknown",
+    };
+  }
+  const leading = readCategoryCodeForEvidence(resolved, "gerchikov.primary", "primary");
+  const secondary = readCategoryCodeForEvidence(resolved, "gerchikov.primary", "secondary");
+  return {
+    leading,
+    secondary,
+    leading_bucket: _motivationBucket(leading, profile.motivation_fit),
+    secondary_bucket: _motivationBucket(secondary, profile.motivation_fit),
+  };
+}
+
+function _motivationBucket(
+  code: string | null,
+  fit: NonNullable<PositionProfileV1["motivation_fit"]>
+): PositionFitMotivationBucket {
+  if (!code) {
+    return "unknown";
+  }
+  const normalized = code.trim().toUpperCase();
+  const inList = (list: ReadonlyArray<string>) =>
+    list.some((item) => item.trim().toUpperCase() === normalized);
+  if (inList(fit.undesired)) {
+    return "undesired";
+  }
+  if (inList(fit.preferred)) {
+    return "preferred";
+  }
+  if (inList(fit.acceptable)) {
+    return "acceptable";
+  }
+  return "unknown";
+}
+
+function _findScorecardForEvidence(
+  scorecards: ReadonlyArray<ScoreCard>,
+  evidenceId: string
+): ScoreCard | null {
+  for (const card of scorecards) {
+    if (card.scales.some((scale) => scale.evidence_id === evidenceId)) {
+      return card;
+    }
+    if (evidenceId.startsWith("gerchikov.") && card.method_id === "gerchikov_motivation") {
+      return card;
+    }
+    if (evidenceId === "thomas.dominant" && card.method_id === "thomas_kilmann") {
+      return card;
+    }
+    if (evidenceId === "keirsey.type" && card.method_id === "keirsey_temperament") {
+      return card;
+    }
+  }
+  return null;
+}
+
+function _normalizeCategoryList(value: PositionRequirement["value"]): string[] {
+  if (Array.isArray(value)) {
+    return value.map((part) => String(part).trim()).filter(Boolean);
+  }
+  return String(value)
+    .split(/[,;]/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
+function _categoryInList(code: string, allowed: ReadonlyArray<string>): boolean {
+  const normalized = code.trim().toUpperCase();
+  return allowed.some((item) => item.trim().toUpperCase() === normalized);
 }
