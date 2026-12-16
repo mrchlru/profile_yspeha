@@ -294,6 +294,7 @@ export function CreateTestPanel(): React.ReactElement {
             : {}),
           ...(devModeInvite ? { devMode: true } : {}),
           ...(inviteUsesProctor ? { avProctorDisabled: avProctorDisabledInvite } : {}),
+          ...(positionProfileId ? { positionProfileId } : {}),
         };
       }
 

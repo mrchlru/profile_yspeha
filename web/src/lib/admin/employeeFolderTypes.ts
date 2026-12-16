@@ -62,6 +62,8 @@ export type EmployeeFolderSummary = {
   attestationSessionCount: number;
   positionLevel: string | null;
   positionLevelLabel: string | null;
+  /** Должность из последнего приглашения с профилем (ТЗ этап 3.4). */
+  positionProfileLabel: string | null;
   birthDate: string | null;
   pendingInvite: boolean;
   middleName: string | null;

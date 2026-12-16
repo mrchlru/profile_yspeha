@@ -44,6 +44,24 @@ const draftSchema = z.object({
       undesired: z.array(z.string()),
     })
     .optional(),
+  form: z
+    .object({
+      age: z.string().optional(),
+      sex: z.string().optional(),
+      marital_status: z.string().optional(),
+      education: z.string().optional(),
+      experience: z.string().optional(),
+      subsystem: z.string().optional(),
+      manager: z.string().optional(),
+      subordinates: z.string().optional(),
+      interactions: z.string().optional(),
+      work_character: z.string().optional(),
+      competencies: z.string().optional(),
+      profsb_experience_note: z.string().optional(),
+      profsb_environment_note: z.string().optional(),
+      profsb_education_note: z.string().optional(),
+    })
+    .optional(),
 });
 
 export type GeneratePositionProfileDraftResult =
@@ -62,7 +80,8 @@ export async function generatePositionProfileDraftWithLlm(input: {
 }): Promise<GeneratePositionProfileDraftResult> {
   const system = [
     "Ты составляешь профиль должности для HR-системы оценки персонала.",
-    "Верни только JSON по схеме: goal, duty_groups, requirements, motivation_fit.",
+    "Верни только JSON по схеме: goal, duty_groups, requirements, motivation_fit, form.",
+    "form — поля бланка Excel (подсистема, руководитель, подчинённые, взаимодействия, характер труда, компетенции, опыт, образование, пояснения к шкалам Проф СБ); age/sex/marital_status — только если явно указаны в ДИ.",
     "Используй только evidence_id из словаря; для неметрических требований evidence=null.",
     "10–16 требований, 4–7 с type=must, веса 1–3, каждое требование ссылается на duty_refs.",
     "Словарь качеств:",
@@ -112,6 +131,7 @@ export async function generatePositionProfileDraftWithLlm(input: {
             acceptable: [],
             undesired: [],
           },
+          ...(parsed.data.form ? { form: parsed.data.form } : {}),
         });
         return { ok: true, data: profile };
       } catch (err) {

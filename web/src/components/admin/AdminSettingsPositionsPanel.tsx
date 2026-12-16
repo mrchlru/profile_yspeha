@@ -33,6 +33,7 @@ export function AdminSettingsPositionsPanel(): React.ReactElement {
   const [title, setTitle] = useState("");
   const [sourceText, setSourceText] = useState("");
   const [file, setFile] = useState<File | null>(null);
+  const [excelFile, setExcelFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -55,6 +56,47 @@ export function AdminSettingsPositionsPanel(): React.ReactElement {
   useEffect(() => {
     void loadList();
   }, [loadList]);
+
+  async function importFromExcel(): Promise<void> {
+    if (!excelFile) {
+      setError("Выберите файл бланка Excel (.xls / .xlsx)");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const form = new FormData();
+      form.set("file", excelFile);
+      if (title.trim()) {
+        form.set("title", title.trim());
+      }
+      const res = await fetch("/api/admin/position-profiles/import-excel", {
+        method: "POST",
+        body: form,
+      });
+      const body = (await res.json()) as {
+        detail?: { profile: { id: string } };
+        error?: string;
+      };
+      if (!res.ok) {
+        setError(body.error ?? "Не удалось импортировать бланк");
+        return;
+      }
+      setMessage("Должность создана из бланка Excel");
+      setTitle("");
+      setExcelFile(null);
+      await loadList();
+      if (body.detail?.profile.id) {
+        setSelectedId(body.detail.profile.id);
+        setEditorRevision((n) => n + 1);
+      }
+    } catch {
+      setError("Сеть недоступна");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function createPosition(generateDraft: boolean): Promise<void> {
     setBusy(true);
@@ -183,6 +225,16 @@ export function AdminSettingsPositionsPanel(): React.ReactElement {
             onChange={(e) => setFile(e.target.files?.[0] ?? null)}
           />
         </label>
+        <label className="block space-y-1">
+          <span className={adminPanelMutedTextClass}>
+            Или заполненный бланк Excel (.xls / .xlsx)
+          </span>
+          <input
+            type="file"
+            accept=".xls,.xlsx,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            onChange={(e) => setExcelFile(e.target.files?.[0] ?? null)}
+          />
+        </label>
         <div className="flex flex-wrap gap-3">
           <button
             type="button"
@@ -199,6 +251,14 @@ export function AdminSettingsPositionsPanel(): React.ReactElement {
             onClick={() => void createPosition(false)}
           >
             Только сохранить текст
+          </button>
+          <button
+            type="button"
+            disabled={busy || !excelFile}
+            className={adminSecondaryMutedButtonClass}
+            onClick={() => void importFromExcel()}
+          >
+            Создать из бланка Excel
           </button>
         </div>
       </section>
@@ -246,6 +306,13 @@ export function AdminSettingsPositionsPanel(): React.ReactElement {
         <section className={`space-y-3 px-5 py-5 ${adminPanelCardClass}`}>
           <h3 className="text-[18px] font-bold text-[var(--admin-text)]">Выбранная должность</h3>
           <div className="flex flex-wrap gap-3">
+            <a
+              className={adminSecondaryMutedButtonClass}
+              href={`/api/admin/position-profiles/${selectedId}/export-excel`}
+              download
+            >
+              Скачать профиль (Excel)
+            </a>
             <button
               type="button"
               disabled={busy}

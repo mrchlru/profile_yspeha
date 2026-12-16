@@ -10,6 +10,7 @@ import {
 } from "@/lib/admin/adminPanelTheme";
 import type {
   PositionDutyGroup,
+  PositionProfileFormBlock,
   PositionProfileV2,
   PositionRequirementV2,
 } from "@/lib/employeeAssessmentReport/positionProfiles/positionProfileTypes";
@@ -173,6 +174,12 @@ export function AdminPositionProfileDraftEditor({
         />
       </label>
 
+      <FormBlockEditor
+        form={draft.form ?? {}}
+        disabled={readOnly || busy}
+        onChange={(form) => setDraft({ ...draft, form })}
+      />
+
       <DutyGroupsEditor
         groups={draft.duty_groups}
         disabled={readOnly || busy}
@@ -236,6 +243,80 @@ export function AdminPositionProfileDraftEditor({
       ) : null}
       </div>
     </div>
+  );
+}
+
+const FORM_FIELD_LABELS: ReadonlyArray<{
+  key: keyof PositionProfileFormBlock;
+  label: string;
+  multiline?: boolean;
+}> = [
+  { key: "age", label: "Возраст" },
+  { key: "sex", label: "Пол" },
+  { key: "marital_status", label: "Семейное положение" },
+  { key: "education", label: "Образование" },
+  { key: "experience", label: "Опыт работы" },
+  { key: "subsystem", label: "Подсистема" },
+  { key: "manager", label: "Руководитель (ФИО, должность)" },
+  { key: "subordinates", label: "Подчинённые" },
+  { key: "interactions", label: "Взаимодействие с другими подразделениями" },
+  { key: "work_character", label: "Характер труда" },
+  { key: "competencies", label: "Ключевые компетенции и цели", multiline: true },
+  { key: "profsb_experience_note", label: "Пояснение: «Опыт» (Проф СБ)" },
+  { key: "profsb_environment_note", label: "Пояснение: «Окружение» (Проф СБ)" },
+  { key: "profsb_education_note", label: "Пояснение: «Образование» (Проф СБ)" },
+];
+
+type FormBlockEditorProps = {
+  form: PositionProfileFormBlock;
+  disabled: boolean;
+  onChange: (form: PositionProfileFormBlock) => void;
+};
+
+function FormBlockEditor({
+  form,
+  disabled,
+  onChange,
+}: FormBlockEditorProps): React.ReactElement {
+  function patchField(key: keyof PositionProfileFormBlock, value: string): void {
+    onChange({ ...form, [key]: value || undefined });
+  }
+
+  return (
+    <section className="space-y-3">
+      <h4 className="text-[15px] font-semibold text-[var(--admin-text)]">
+        Поля бланка «Профиль должности»
+      </h4>
+      <p className={`text-[12px] ${adminPanelMutedTextClass}`}>
+        Возраст, пол и семейное положение хранятся для бланка, в расчёт соответствия и в ИИ не
+        передаются.
+      </p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {FORM_FIELD_LABELS.map(({ key, label, multiline }) => (
+          <label
+            key={key}
+            className={`block space-y-1 ${multiline ? "sm:col-span-2" : ""}`}
+          >
+            <span className={`text-[12px] ${adminPanelMutedTextClass}`}>{label}</span>
+            {multiline ? (
+              <textarea
+                className={`${adminInputClass} min-h-[100px]`}
+                disabled={disabled}
+                value={form[key] ?? ""}
+                onChange={(e) => patchField(key, e.target.value)}
+              />
+            ) : (
+              <input
+                className={adminInputClass}
+                disabled={disabled}
+                value={form[key] ?? ""}
+                onChange={(e) => patchField(key, e.target.value)}
+              />
+            )}
+          </label>
+        ))}
+      </div>
+    </section>
   );
 }
 

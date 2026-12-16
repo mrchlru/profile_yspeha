@@ -266,6 +266,11 @@ export function EmployeeFolderView(): React.ReactElement {
         <div className="min-w-0 flex-1">
           <h2 className={adminFolderPersonNameClass}>{personName}</h2>
           {metaLine ? <p className="mt-2 text-[14px] text-[var(--admin-text-3)]">{metaLine}</p> : null}
+          {folder.positionProfileLabel ? (
+            <p className="mt-1 text-[14px] text-[var(--admin-text-3)]">
+              Должность: {folder.positionProfileLabel}
+            </p>
+          ) : null}
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <AdminStatusChip label="Результаты" tone="ok" />
             {folder.pendingInvite ? (

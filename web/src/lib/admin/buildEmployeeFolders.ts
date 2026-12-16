@@ -218,6 +218,7 @@ function _toSummary(
     positionLevelLabel: row.positionLevel
       ? candidatePositionLevelLabel(row.positionLevel)
       : null,
+    positionProfileLabel: null,
     birthDate: row.birthDate?.toISOString().slice(0, 10) ?? null,
     pendingInvite: row.pendingInvite,
     middleName: row.middleName,
@@ -970,7 +971,24 @@ export async function getEmployeeFolderSummaryByKey(
   const status =
     statusMap.get(folderKey)?.lifecycleStatus ??
     (folderKey.startsWith("candidate:") ? CANDIDATE_LIFECYCLE_INTERVIEW : null);
-  return _toSummary(enriched, status, archiveMarkSet.has(folderKey));
+  const summary = _toSummary(enriched, status, archiveMarkSet.has(folderKey));
+  const positionProfileLabel = await _loadPositionProfileLabelForFolder(folderKey);
+  return { ...summary, positionProfileLabel };
+}
+
+async function _loadPositionProfileLabelForFolder(folderKey: string): Promise<string | null> {
+  const row = await prisma.accessInvite.findFirst({
+    where: { candidateFolderKey: folderKey, positionProfileId: { not: null } },
+    orderBy: { createdAt: "desc" },
+    select: {
+      positionProfile: { select: { title: true } },
+      positionProfileVersion: { select: { version: true } },
+    },
+  });
+  if (!row?.positionProfile || !row.positionProfileVersion) {
+    return null;
+  }
+  return `${row.positionProfile.title} (v${String(row.positionProfileVersion.version)})`;
 }
 
 /**
