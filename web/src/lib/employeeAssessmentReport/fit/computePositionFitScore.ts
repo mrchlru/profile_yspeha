@@ -17,6 +17,10 @@ import type {
   PositionProfileV1,
   PositionRequirement,
 } from "@/lib/employeeAssessmentReport/positionProfiles/positionProfileTypes";
+import {
+  toBlankCategoryTitle,
+  toEngineCategoryCode,
+} from "@/lib/positionProfiles/positionCategoryCodes";
 import type { RiskRuleFlag } from "@/lib/employeeAssessmentReport/rules/ruleEngineTypes";
 import type { ScoreCard, ScoreLevel } from "@/lib/employeeAssessmentReport/types/scoreCardTypes";
 
@@ -234,8 +238,10 @@ function _evaluateRequirement(
         comment: "Категория не определена",
       };
     }
-    const leadingMatch = leading ? _categoryInList(leading, allowed) : false;
-    const secondaryMatch = secondary ? _categoryInList(secondary, allowed) : false;
+    const title = (code: string | null): string =>
+      code ? (toBlankCategoryTitle(req.evidence, code) ?? code) : "—";
+    const leadingMatch = leading ? _categoryInList(req.evidence, leading, allowed) : false;
+    const secondaryMatch = secondary ? _categoryInList(req.evidence, secondary, allowed) : false;
     if (req.op === "in") {
       if (leadingMatch) {
         status = "met";
@@ -244,7 +250,7 @@ function _evaluateRequirement(
       } else {
         status = "not_met";
       }
-      comment = `норма: ${allowed.join(", ")}; ведущий: ${leading ?? "—"}; второй: ${secondary ?? "—"}`;
+      comment = `норма: ${allowed.join(", ")}; ведущий: ${title(leading)}; второй: ${title(secondary)}`;
     } else {
       if (leadingMatch) {
         status = "not_met";
@@ -253,7 +259,7 @@ function _evaluateRequirement(
       } else {
         status = "met";
       }
-      comment = `недопустимо: ${allowed.join(", ")}; ведущий: ${leading ?? "—"}; второй: ${secondary ?? "—"}`;
+      comment = `недопустимо: ${allowed.join(", ")}; ведущий: ${title(leading)}; второй: ${title(secondary)}`;
     }
   } else if (req.op === "eq") {
     const expected = String(req.value).toLowerCase();
@@ -299,6 +305,18 @@ function _evaluateStopFactors(
   const rank = { low: 0, medium: 1, high: 2, not_assessed: -1 };
   const triggered: string[] = [];
   for (const stop of profile.stop_factors) {
+    if (stop.forbidden_categories) {
+      const leading = _leadingCategories(scorecards, stop.risk_id);
+      if (
+        leading.length > 0 &&
+        leading.every((code) =>
+          _categoryInList(stop.risk_id, code, stop.forbidden_categories ?? [])
+        )
+      ) {
+        triggered.push(stop.id);
+      }
+      continue;
+    }
     if (stop.raw_threshold !== undefined) {
       const resolved = resolveEvidenceFromScorecards(scorecards, stop.risk_id);
       if (resolved?.scale && Number(resolved.scale.raw) >= stop.raw_threshold) {
@@ -317,6 +335,30 @@ function _evaluateStopFactors(
     }
   }
   return triggered;
+}
+
+/**
+ * Ведущие категории. При равенстве баллов в `primary` попадает первая по порядку кода,
+ * поэтому берём все равные: стоп-фактор не должен зависеть от порядка.
+ */
+function _leadingCategories(
+  scorecards: ReadonlyArray<ScoreCard>,
+  evidenceId: string
+): string[] {
+  const resolved = resolveEvidenceFromScorecards(scorecards, evidenceId);
+  const primary = resolved ? readCategoryCodeForEvidence(resolved, evidenceId, "primary") : null;
+  if (!resolved || !primary) {
+    return [];
+  }
+  const counts = resolved.category?.counts;
+  if (!counts || typeof counts !== "object") {
+    return [primary];
+  }
+  const entries = Object.entries(counts as Record<string, number>);
+  const top = entries.find(([code]) => code === primary)?.[1];
+  return top === undefined
+    ? [primary]
+    : entries.filter(([, count]) => count === top).map(([code]) => code);
 }
 
 function _evaluateMotivationFit(
@@ -352,9 +394,8 @@ function _motivationBucket(
   if (!code) {
     return "unknown";
   }
-  const normalized = code.trim().toUpperCase();
-  const inList = (list: ReadonlyArray<string>) =>
-    list.some((item) => item.trim().toUpperCase() === normalized);
+  const inList = (list: ReadonlyArray<string>): boolean =>
+    _categoryInList("gerchikov.primary", code, list);
   if (inList(fit.undesired)) {
     return "undesired";
   }
@@ -398,7 +439,11 @@ function _normalizeCategoryList(value: PositionRequirement["value"]): string[] {
     .filter(Boolean);
 }
 
-function _categoryInList(code: string, allowed: ReadonlyArray<string>): boolean {
-  const normalized = code.trim().toUpperCase();
-  return allowed.some((item) => item.trim().toUpperCase() === normalized);
+function _categoryInList(
+  evidence: string,
+  code: string,
+  allowed: ReadonlyArray<string>
+): boolean {
+  const normalized = toEngineCategoryCode(evidence, code);
+  return allowed.some((item) => toEngineCategoryCode(evidence, item) === normalized);
 }

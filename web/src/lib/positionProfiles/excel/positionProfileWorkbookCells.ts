@@ -1,35 +1,39 @@
 import * as XLSX from "xlsx";
 
-export type SheetMatrix = (string | number | boolean | null)[][];
+export type SheetCellValue = string | number | boolean | null;
+export type SheetMatrix = SheetCellValue[][];
 
 /**
- * Строит матрицу ячеек первого листа книги.
+ * Матрица первого листа. Индексы всегда отсчитываются от A1: `!ref` у реальных бланков
+ * начинается с B1 или B2, и отсчёт от него сдвигал все колонки.
  */
 export function workbookFirstSheetToMatrix(workbook: XLSX.WorkBook): SheetMatrix {
   const name = workbook.SheetNames[0];
-  if (!name) {
-    return [];
-  }
-  const sheet = workbook.Sheets[name];
+  const sheet = name ? workbook.Sheets[name] : undefined;
   const ref = sheet?.["!ref"];
-  if (!ref) {
+  if (!sheet || !ref) {
     return [];
   }
-  const decoded = XLSX.utils.decode_range(ref);
+  const { e: end } = XLSX.utils.decode_range(ref);
   const rows: SheetMatrix = [];
-  for (let r = decoded.s.r; r <= decoded.e.r; r += 1) {
-    const row: (string | number | boolean | null)[] = [];
-    for (let c = decoded.s.c; c <= decoded.e.c; c += 1) {
-      const addr = XLSX.utils.encode_cell({ r, c });
-      const cell = sheet[addr];
-      row.push(cell?.v ?? null);
+  for (let r = 0; r <= end.r; r += 1) {
+    const row: SheetCellValue[] = [];
+    for (let c = 0; c <= end.c; c += 1) {
+      const value = sheet[XLSX.utils.encode_cell({ r, c })]?.v as unknown;
+      row.push(
+        typeof value === "string"
+          ? value.replace(/\r\n?/g, "\n")
+          : typeof value === "number" || typeof value === "boolean"
+            ? value
+            : null
+      );
     }
     rows.push(row);
   }
   return rows;
 }
 
-export function cellText(value: string | number | boolean | null | undefined): string {
+export function cellText(value: SheetCellValue | undefined): string {
   if (value === null || value === undefined) {
     return "";
   }
@@ -37,9 +41,17 @@ export function cellText(value: string | number | boolean | null | undefined): s
 }
 
 export function cellAt(matrix: SheetMatrix, row: number, col: number): string {
-  const rowData = matrix[row];
-  if (!rowData) {
-    return "";
-  }
-  return cellText(rowData[col]);
+  return cellText(matrix[row]?.[col]);
+}
+
+/** Последняя строка объединённой ячейки, которая начинается в (row, col). */
+export function workbookFirstSheetMergeEndRow(
+  workbook: XLSX.WorkBook
+): (row: number, col: number) => number {
+  const name = workbook.SheetNames[0];
+  const merges = (name ? workbook.Sheets[name]?.["!merges"] : undefined) ?? [];
+  const endByStart = new Map(
+    merges.map((m) => [`${String(m.s.r)}:${String(m.s.c)}`, m.e.r])
+  );
+  return (row, col) => endByStart.get(`${String(row)}:${String(col)}`) ?? row;
 }

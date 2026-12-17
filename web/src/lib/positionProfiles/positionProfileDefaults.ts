@@ -3,6 +3,9 @@ import type {
   PositionStopFactorV2,
 } from "@/lib/employeeAssessmentReport/positionProfiles/positionProfileTypes";
 
+/** Так начинается цель, собранная из обязанностей: в самом бланке цели не было. */
+export const DERIVED_GOAL_PREFIX = "Основные направления работы:";
+
 /** Базовые стоп-факторы — всегда добавляются кодом (ТЗ 2.3). */
 export const BASE_POSITION_STOP_FACTORS: ReadonlyArray<PositionStopFactorV2> = [
   {

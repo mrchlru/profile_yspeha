@@ -29,7 +29,7 @@ export async function GET(
       headers: {
         "Content-Type":
           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "Content-Disposition": `attachment; filename="profile-${safeName}.xlsx"`,
+        "Content-Disposition": `attachment; filename="profile.xlsx"; filename*=UTF-8''${encodeURIComponent(`profile-${safeName}.xlsx`)}`,
       },
     });
   } catch (err) {

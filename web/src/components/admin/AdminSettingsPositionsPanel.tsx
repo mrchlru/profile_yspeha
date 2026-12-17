@@ -24,6 +24,10 @@ type PositionListItem = {
   updatedAt: string;
 };
 
+function _withWarnings(text: string, warnings: ReadonlyArray<string> | undefined): string {
+  return warnings?.length ? `${text}. ${warnings.join(". ")}` : text;
+}
+
 /**
  * Управление должностями и профилями (ТЗ этап 2).
  */
@@ -77,13 +81,14 @@ export function AdminSettingsPositionsPanel(): React.ReactElement {
       });
       const body = (await res.json()) as {
         detail?: { profile: { id: string } };
+        warnings?: string[];
         error?: string;
       };
       if (!res.ok) {
         setError(body.error ?? "Не удалось импортировать бланк");
         return;
       }
-      setMessage("Должность создана из бланка Excel");
+      setMessage(_withWarnings("Должность создана из бланка Excel", body.warnings));
       setTitle("");
       setExcelFile(null);
       await loadList();
@@ -166,6 +171,32 @@ export function AdminSettingsPositionsPanel(): React.ReactElement {
       setSelectedId(profileId);
       setEditorRevision((n) => n + 1);
       await loadList();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function reimportBlank(profileId: string): Promise<void> {
+    if (!window.confirm("Перечитать бланк Excel? Правки в черновике будут заменены данными файла.")) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const res = await fetch(`/api/admin/position-profiles/${profileId}/reimport-excel`, {
+        method: "POST",
+      });
+      const body = (await res.json()) as { error?: string; warnings?: string[] };
+      if (!res.ok) {
+        setError(body.error ?? "Не удалось перечитать бланк");
+        return;
+      }
+      setMessage(_withWarnings("Бланк перечитан", body.warnings));
+      setEditorRevision((n) => n + 1);
+      await loadList();
+    } catch {
+      setError("Сеть недоступна");
     } finally {
       setBusy(false);
     }
@@ -313,6 +344,14 @@ export function AdminSettingsPositionsPanel(): React.ReactElement {
             >
               Скачать профиль (Excel)
             </a>
+            <button
+              type="button"
+              disabled={busy}
+              className={adminSecondaryMutedButtonClass}
+              onClick={() => void reimportBlank(selectedId)}
+            >
+              Перечитать бланк
+            </button>
             <button
               type="button"
               disabled={busy}

@@ -28,6 +28,8 @@ export type PositionStopFactor = {
   level_gte: "medium" | "high";
   /** Порог по сырому баллу (стоп-факторы профиля v2). */
   raw_threshold?: number;
+  /** Недопустимые категории: срабатывает, если ведущая категория входит в список. */
+  forbidden_categories?: ReadonlyArray<string>;
 };
 
 export type PositionProfileV1 = {

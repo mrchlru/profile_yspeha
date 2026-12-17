@@ -1,10 +1,21 @@
-import type { PositionProfileV2 } from "@/lib/employeeAssessmentReport/positionProfiles/positionProfileTypes";
+import type {
+  PositionProfileV2,
+  PositionRequirementV2,
+} from "@/lib/employeeAssessmentReport/positionProfiles/positionProfileTypes";
 import { isKnownPositionEvidenceId } from "@/lib/positionProfiles/positionEvidenceDictionary";
 
 export type PositionProfileValidationIssue = {
   path: string;
   message: string;
 };
+
+/**
+ * Ключ уникальности требования. «Желательно» и «недопустимо» по одному качеству — разные требования:
+ * в бланке это две отдельные строки.
+ */
+export function positionRequirementKey(req: PositionRequirementV2): string {
+  return `${req.evidence ?? ""}|${req.op === "not_in" ? "not_in" : "norm"}`;
+}
 
 /**
  * Проверяет профиль перед публикацией (базовые правила ТЗ 2.3–2.4).
@@ -47,13 +58,13 @@ export function validatePositionProfileForPublish(
         message: `Неизвестное качество: ${req.evidence}`,
       });
     }
-    if (evidenceSeen.has(req.evidence)) {
+    if (evidenceSeen.has(positionRequirementKey(req))) {
       issues.push({
         path: `requirements.${req.id}.evidence`,
         message: `Дубликат evidence: ${req.evidence}`,
       });
     }
-    evidenceSeen.add(req.evidence);
+    evidenceSeen.add(positionRequirementKey(req));
     if (req.duty_refs) {
       for (const ref of req.duty_refs) {
         if (!dutyIds.has(ref)) {

@@ -3,6 +3,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireFullAdminSession } from "@/lib/admin/requireAdminApi";
 import { generatePositionProfileDraftWithLlm } from "@/lib/positionProfiles/generatePositionProfileDraft";
 import {
+  isPositionProfileBlankFile,
+  mergeBlankProfileWithAiDraft,
+} from "@/lib/positionProfiles/mergeBlankProfileWithAiDraft";
+import {
   getPositionProfileDetail,
   savePositionProfileDraftLlmResult,
 } from "@/lib/positionProfiles/positionProfileRepository";
@@ -36,7 +40,9 @@ export async function POST(
   }
   const saved = await savePositionProfileDraftLlmResult({
     profileId,
-    profileJson: draft.profile,
+    profileJson: isPositionProfileBlankFile(existing.sourceFileName)
+      ? mergeBlankProfileWithAiDraft(existing.profileJson, draft.profile)
+      : draft.profile,
     llmMeta: draft.llmMeta,
   });
   return NextResponse.json({ detail: saved });

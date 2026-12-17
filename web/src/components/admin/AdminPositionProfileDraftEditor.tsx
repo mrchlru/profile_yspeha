@@ -254,17 +254,17 @@ const FORM_FIELD_LABELS: ReadonlyArray<{
   { key: "age", label: "Возраст" },
   { key: "sex", label: "Пол" },
   { key: "marital_status", label: "Семейное положение" },
-  { key: "education", label: "Образование" },
-  { key: "experience", label: "Опыт работы" },
+  { key: "education", label: "Образование", multiline: true },
+  { key: "experience", label: "Опыт работы", multiline: true },
   { key: "subsystem", label: "Подсистема" },
   { key: "manager", label: "Руководитель (ФИО, должность)" },
   { key: "subordinates", label: "Подчинённые" },
-  { key: "interactions", label: "Взаимодействие с другими подразделениями" },
+  { key: "interactions", label: "Взаимодействие с другими подразделениями", multiline: true },
   { key: "work_character", label: "Характер труда" },
   { key: "competencies", label: "Ключевые компетенции и цели", multiline: true },
-  { key: "profsb_experience_note", label: "Пояснение: «Опыт» (Проф СБ)" },
-  { key: "profsb_environment_note", label: "Пояснение: «Окружение» (Проф СБ)" },
-  { key: "profsb_education_note", label: "Пояснение: «Образование» (Проф СБ)" },
+  { key: "profsb_experience_note", label: "Пояснение: «Опыт» (Проф СБ)", multiline: true },
+  { key: "profsb_environment_note", label: "Пояснение: «Окружение» (Проф СБ)", multiline: true },
+  { key: "profsb_education_note", label: "Пояснение: «Образование» (Проф СБ)", multiline: true },
 ];
 
 type FormBlockEditorProps = {
@@ -300,7 +300,7 @@ function FormBlockEditor({
             <span className={`text-[12px] ${adminPanelMutedTextClass}`}>{label}</span>
             {multiline ? (
               <textarea
-                className={`${adminInputClass} min-h-[100px]`}
+                className={`${adminInputClass} py-3 ${key === "competencies" ? "min-h-[260px]" : "min-h-[110px]"}`}
                 disabled={disabled}
                 value={form[key] ?? ""}
                 onChange={(e) => patchField(key, e.target.value)}
@@ -398,7 +398,7 @@ function DutyGroupsEditor({
                   Пункты (каждый с новой строки)
                 </span>
                 <textarea
-                  className={`${adminInputClass} min-h-[72px]`}
+                  className={`${adminInputClass} py-3 min-h-[140px]`}
                   disabled={disabled}
                   value={group.items.join("\n")}
                   onChange={(e) =>

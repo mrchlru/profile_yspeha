@@ -235,6 +235,54 @@ export async function updatePositionProfileDraft(input: {
   return _toDetail(profile, version);
 }
 
+/** Исходный файл черновика — чтобы перечитать бланк без повторной загрузки. */
+export async function getPositionProfileDraftSourceFile(profileId: string): Promise<{
+  title: string;
+  fileName: string;
+  data: Buffer;
+  profileJson: PositionProfileV2;
+} | null> {
+  const profile = await prisma.positionProfile.findUnique({
+    where: { id: profileId },
+    include: { currentVersion: true },
+  });
+  const version = profile?.currentVersion;
+  if (!profile || !version || version.status !== "draft") {
+    return null;
+  }
+  if (!version.sourceFileName || !version.sourceFileData) {
+    return null;
+  }
+  return {
+    title: profile.title,
+    fileName: version.sourceFileName,
+    data: Buffer.from(version.sourceFileData),
+    profileJson: version.profileJson as unknown as PositionProfileV2,
+  };
+}
+
+export async function replacePositionProfileDraftFromBlank(input: {
+  profileId: string;
+  sourceText: string;
+  profileJson: PositionProfileV2;
+}): Promise<PositionProfileDetail | null> {
+  const profile = await prisma.positionProfile.findUnique({
+    where: { id: input.profileId },
+    include: { currentVersion: true },
+  });
+  if (!profile?.currentVersion || profile.currentVersion.status !== "draft") {
+    return null;
+  }
+  const version = await prisma.positionProfileVersion.update({
+    where: { id: profile.currentVersion.id },
+    data: {
+      sourceText: input.sourceText,
+      profileJson: input.profileJson as unknown as Prisma.InputJsonValue,
+    },
+  });
+  return _toDetail(profile, version);
+}
+
 export async function savePositionProfileDraftLlmResult(input: {
   profileId: string;
   profileJson: PositionProfileV2;

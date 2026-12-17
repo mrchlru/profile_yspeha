@@ -83,6 +83,13 @@ export function positionProfileV2ToV1(profile: PositionProfileV2): PositionProfi
     risk_id: stop.evidence,
     level_gte: "high",
     ...(typeof stop.value === "number" ? { raw_threshold: stop.value } : {}),
+    ...(stop.op === "not_in"
+      ? {
+          forbidden_categories: Array.isArray(stop.value)
+            ? stop.value.map(String)
+            : String(stop.value).split(/[,;]/),
+        }
+      : {}),
   }));
 
   return {

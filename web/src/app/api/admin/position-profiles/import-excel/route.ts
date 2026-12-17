@@ -46,7 +46,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       sourceFileData: buffer,
       profileJson,
     });
-    return NextResponse.json({ detail });
+    return NextResponse.json({ detail, warnings: parsed.warnings });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Не удалось сохранить" },
