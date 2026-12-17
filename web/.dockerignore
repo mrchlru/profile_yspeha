@@ -8,6 +8,7 @@ node_modules
 npm-debug.log*
 Dockerfile
 **/*.md
+!src/lib/employeeAssessmentReport/prompts/**
 **/tsconfig.tsbuildinfo
 coverage
 .turbo

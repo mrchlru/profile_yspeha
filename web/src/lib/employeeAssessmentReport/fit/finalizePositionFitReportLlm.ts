@@ -17,36 +17,48 @@ export async function finalizePositionFitReportLlm(input: {
   fit: PositionFitScoreResult;
   scorecards: ReadonlyArray<ScoreCard>;
 }): Promise<{ ok: boolean; error?: string }> {
-  const llm = await generatePositionFitReportWithLlm({
-    profile: input.profile,
-    fit: input.fit,
-    scorecards: input.scorecards,
-    sessionRef: input.reportId,
-  });
-
-  if (llm.ok && !llm.usedFallback) {
-    await updatePositionFitReportAfterLlm({
-      reportId: input.reportId,
-      status: "done",
-      reportJson: llm.report,
-      llmMeta: llm.llmMeta,
-      error: null,
-    });
-    return { ok: true };
-  }
-
   const context = buildPositionReportContext({
     profile: input.profile,
     fit: input.fit,
     scorecards: input.scorecards,
   });
-  const reportJson = llm.report ?? buildPositionFitReportFallback(context);
-  await updatePositionFitReportAfterLlm({
-    reportId: input.reportId,
-    status: llm.ok ? "done" : "failed",
-    reportJson,
-    llmMeta: llm.ok ? llm.llmMeta : undefined,
-    error: llm.ok ? null : llm.error,
-  });
-  return { ok: llm.ok, error: llm.ok ? undefined : llm.error };
+
+  try {
+    const llm = await generatePositionFitReportWithLlm({
+      profile: input.profile,
+      fit: input.fit,
+      scorecards: input.scorecards,
+      sessionRef: input.reportId,
+    });
+
+    if (llm.ok && !llm.usedFallback) {
+      await updatePositionFitReportAfterLlm({
+        reportId: input.reportId,
+        status: "done",
+        reportJson: llm.report,
+        llmMeta: llm.llmMeta,
+        error: null,
+      });
+      return { ok: true };
+    }
+
+    const reportJson = llm.report ?? buildPositionFitReportFallback(context);
+    await updatePositionFitReportAfterLlm({
+      reportId: input.reportId,
+      status: llm.ok ? "done" : "failed",
+      reportJson,
+      llmMeta: llm.ok ? llm.llmMeta : undefined,
+      error: llm.ok ? null : llm.error,
+    });
+    return { ok: llm.ok, error: llm.ok ? undefined : llm.error };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Ошибка формирования заключения";
+    await updatePositionFitReportAfterLlm({
+      reportId: input.reportId,
+      status: "failed",
+      reportJson: buildPositionFitReportFallback(context),
+      error: message,
+    });
+    return { ok: false, error: message };
+  }
 }

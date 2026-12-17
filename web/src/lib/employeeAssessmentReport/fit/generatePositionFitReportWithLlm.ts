@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
-
 import { anonymizeSessionRefForAi } from "@/lib/employeeAssessmentReport/anonymizeSubjectForAi";
 import {
   buildPositionReportContext,
@@ -15,15 +12,11 @@ import type {
   PositionFitScoreResult,
   PositionProfileV2,
 } from "@/lib/employeeAssessmentReport/positionProfiles/positionProfileTypes";
+import { POSITION_REPORT_SYSTEM_PROMPT_V1 } from "@/lib/employeeAssessmentReport/prompts/positionReportSystemPromptV1";
 import type { ScoreCard } from "@/lib/employeeAssessmentReport/types/scoreCardTypes";
 import { POSITION_FIT_PROMPT_VERSION_REPORT } from "@/lib/llm/employeeAssessmentLlmConfig";
 import type { PositionFitLlmCallMeta } from "@/lib/llm/positionFitLlmTypes";
 import { runPositionFitLlmJsonCall } from "@/lib/llm/positionFitLlmCompletion";
-
-const SYSTEM_PROMPT_PATH = path.join(
-  process.cwd(),
-  "src/lib/employeeAssessmentReport/prompts/positionReport.system.v1.md"
-);
 
 export type GeneratePositionFitReportWithLlmResult =
   | {
@@ -35,7 +28,7 @@ export type GeneratePositionFitReportWithLlmResult =
   | { ok: false; error: string; usedFallback: boolean; report?: PositionReportAiPayload };
 
 function loadSystemPrompt(): string {
-  return readFileSync(SYSTEM_PROMPT_PATH, "utf8");
+  return POSITION_REPORT_SYSTEM_PROMPT_V1;
 }
 
 /**
