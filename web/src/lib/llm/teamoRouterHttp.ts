@@ -25,16 +25,24 @@ export function teamoRouterAnthropicHeaders(apiKey: string): Record<string, stri
   };
 }
 
+export type TeamoRouterEffort = "low" | "medium" | "high" | "xhigh" | "max";
+
 export type BuildTeamoRouterMessagesBodyInput = {
   model: string;
   messages: ReadonlyArray<OpenAiChatMessage>;
   maxTokens: number;
   temperature?: number;
+  /**
+   * Глубина adaptive thinking у Claude Opus 5.5 (thinking всегда включён).
+   * Без `low` модель часто съедает весь `max_tokens` на размышление → thinking_budget_exhausted.
+   */
+  effort?: TeamoRouterEffort;
 };
 
 /**
  * Тело Anthropic Messages: system отдельно, в messages только user/assistant.
  * response_format OpenAI сюда не передаём — JSON просим в промте.
+ * Thinking type enabled/disabled для opus-5-5 не шлём — только effort.
  */
 export function buildTeamoRouterMessagesBody(
   input: BuildTeamoRouterMessagesBodyInput
@@ -62,11 +70,16 @@ export function buildTeamoRouterMessagesBody(
   const body: Record<string, unknown> = {
     model: input.model,
     max_tokens: input.maxTokens,
-    temperature: input.temperature ?? 0.2,
     messages,
   };
   if (systemParts.length > 0) {
     body.system = systemParts.join("\n\n");
+  }
+  // Opus 5.5: thinking всегда on; depth — только через output_config.effort.
+  body.output_config = { effort: input.effort ?? "low" };
+  // temperature с adaptive thinking часто отвергается — не шлём, если задан effort.
+  if (input.temperature !== undefined && input.effort === undefined) {
+    body.temperature = input.temperature;
   }
   return body;
 }

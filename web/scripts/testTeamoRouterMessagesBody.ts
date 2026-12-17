@@ -12,8 +12,8 @@ import {
 
 const body = buildTeamoRouterMessagesBody({
   model: "claude-opus-5-5",
-  maxTokens: 8000,
-  temperature: 0.2,
+  maxTokens: 16000,
+  effort: "low",
   messages: [
     { role: "system", content: "Ты эксперт." },
     { role: "user", content: "Ответь JSON" },
@@ -21,9 +21,12 @@ const body = buildTeamoRouterMessagesBody({
 });
 
 assert.equal(body.model, "claude-opus-5-5");
-assert.equal(body.max_tokens, 8000);
+assert.equal(body.max_tokens, 16000);
 assert.equal(body.system, "Ты эксперт.");
 assert.deepEqual(body.messages, [{ role: "user", content: "Ответь JSON" }]);
+assert.deepEqual(body.output_config, { effort: "low" });
+assert.equal("temperature" in body, false);
+assert.equal("thinking" in body, false);
 assert.equal("response_format" in body, false);
 assert.equal("max_completion_tokens" in body, false);
 

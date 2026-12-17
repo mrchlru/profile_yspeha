@@ -18,8 +18,8 @@ import {
 } from "@/lib/llm/teamoRouterHttp";
 import { screeningServerLog } from "@/lib/logging/screeningServerLog";
 
-const POSITION_FIT_TEMPERATURE = 0.2;
-const POSITION_FIT_MAX_TOKENS = 8000;
+/** Thinking Opus 5.5 ест часть max_tokens — запас под текст JSON-заключения. */
+const POSITION_FIT_MAX_TOKENS = 16_000;
 const POSITION_FIT_TIMEOUT_MS = 120_000;
 const RETRY_DELAYS_MS = [5_000, 15_000] as const;
 
@@ -100,7 +100,7 @@ export async function runPositionFitLlmCompletion(
       model,
       messages: input.messages,
       maxTokens: POSITION_FIT_MAX_TOKENS,
-      temperature: POSITION_FIT_TEMPERATURE,
+      effort: "low",
     })
   );
   const headers = teamoRouterAnthropicHeaders(apiKey);
