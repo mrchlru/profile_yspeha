@@ -47,7 +47,9 @@ const withMethod = {
 assert.equal(validatePositionReportAi({ context, payload: withMethod }).ok, false);
 
 const withHedge = { ...valid, summary: "Возможно, кандидат подойдёт при доработке." };
-assert.equal(validatePositionReportAi({ context, payload: withHedge }).ok, false);
+const hedgeCheck = validatePositionReportAi({ context, payload: withHedge });
+assert.equal(hedgeCheck.ok, true, "смягчители вычищаются repair-слоем");
+assert.equal(hedgeCheck.ok && /возможно/i.test(hedgeCheck.data.summary), false);
 
 const withFakeNumber = {
   ...valid,

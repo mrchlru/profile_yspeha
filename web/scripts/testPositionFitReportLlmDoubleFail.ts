@@ -58,8 +58,14 @@ function assertRejects(summary: string, label: string): void {
 
 assertRejects("Кандидат по методике КОС показал средний уровень.", "методика");
 assertRejects("Соответствие по шкале 512 баллов.", "число вне контекста");
-assertRejects("Возможно, кандидат подойдёт.", "смягчитель");
 assertRejects("Высокая тревожность мешает работе.", "тревожность");
+
+const hedgeScrubbed = validatePositionReportAi({
+  context,
+  payload: { ...valid, summary: "Возможно, кандидат подойдёт по факту." },
+});
+assert.equal(hedgeScrubbed.ok, true, "смягчители вычищаются, отчёт принимается");
+assert.equal(hedgeScrubbed.ok && hedgeScrubbed.data.summary.includes("возможно"), false);
 
 const doubleJsonFail = resolvePositionFitReportLlmValidation({
   context,
@@ -74,10 +80,14 @@ assert.equal(doubleJsonFail.usedFallback, true);
 const doubleValidationFail = resolvePositionFitReportLlmValidation({
   context,
   attempts: [
-    { ok: true, data: { ...valid, summary: "Возможно, кандидат подойдёт." }, meta },
     {
       ok: true,
       data: { ...valid, summary: "Кандидат по методике КОС показал средний уровень." },
+      meta,
+    },
+    {
+      ok: true,
+      data: { ...valid, summary: "Высокая тревожность мешает работе." },
       meta,
     },
   ],
@@ -88,7 +98,11 @@ assert.equal(doubleValidationFail.usedFallback, true);
 const retryOk = resolvePositionFitReportLlmValidation({
   context,
   attempts: [
-    { ok: true, data: { ...valid, summary: "Возможно, кандидат подойдёт." }, meta },
+    {
+      ok: true,
+      data: { ...valid, summary: "Кандидат по методике КОС показал средний уровень." },
+      meta,
+    },
     { ok: true, data: validPayload, meta },
   ],
 });

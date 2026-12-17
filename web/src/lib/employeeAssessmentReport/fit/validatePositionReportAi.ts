@@ -5,6 +5,7 @@ import {
   positionReportAiSchema,
   type PositionReportAiPayload,
 } from "@/lib/employeeAssessmentReport/fit/positionReportAiSchema";
+import { repairPositionReportAiPayload } from "@/lib/employeeAssessmentReport/fit/repairPositionReportAiPayload";
 
 /** Подстроки (без \\b — кириллица и латиница в одном списке). */
 const STOP_WORD_FRAGMENTS = [
@@ -51,7 +52,7 @@ export function validatePositionReportAi(input: {
     };
   }
 
-  const data = parsed.data;
+  const data = repairPositionReportAiPayload(parsed.data, input.context);
   const issues: PositionReportValidationIssue[] = [];
   const requirementIds = new Set(input.context.requirements.map((r) => r.id));
   const dutyIds = new Set(input.context.position.duty_groups.map((group) => group.id));
@@ -140,10 +141,17 @@ function _collectContextNumbers(context: PositionReportContext): Set<string> {
   const raw = JSON.stringify(context);
   const matches = raw.match(/\d+(?:[.,]\d+)?/g) ?? [];
   const set = new Set(matches.map((part) => part.replace(",", ".")));
-  set.add("3");
-  set.add("6");
-  set.add("30");
-  set.add("12");
+  // Сроки в шаблонах действий и типовая норма IQ.
+  for (const value of ["3", "6", "12", "30", "100"]) {
+    set.add(value);
+  }
+  if (context.fit.percent !== null) {
+    set.add(String(context.fit.percent));
+  }
+  const unknownPct = Math.round(context.fit.unknown_share * 100);
+  if (Number.isFinite(unknownPct)) {
+    set.add(String(unknownPct));
+  }
   return set;
 }
 
