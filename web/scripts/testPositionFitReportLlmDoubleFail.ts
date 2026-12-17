@@ -56,9 +56,16 @@ function assertRejects(summary: string, label: string): void {
   assert.equal(checked.ok, false, label);
 }
 
-assertRejects("Кандидат по методике КОС показал средний уровень.", "методика");
 assertRejects("Соответствие по шкале 512 баллов.", "число вне контекста");
 assertRejects("Высокая тревожность мешает работе.", "тревожность");
+assertRejects("Есть риск саботажа на месте.", "саботаж");
+
+const methodScrubbed = validatePositionReportAi({
+  context,
+  payload: { ...valid, summary: "Кандидат по CFIT и КОС показал средний уровень." },
+});
+assert.equal(methodScrubbed.ok, true, "названия методик вычищаются");
+assert.equal(methodScrubbed.ok && /cfit|кос/i.test(methodScrubbed.data.summary), false);
 
 const hedgeScrubbed = validatePositionReportAi({
   context,
@@ -82,12 +89,12 @@ const doubleValidationFail = resolvePositionFitReportLlmValidation({
   attempts: [
     {
       ok: true,
-      data: { ...valid, summary: "Кандидат по методике КОС показал средний уровень." },
+      data: { ...valid, summary: "Высокая тревожность мешает работе." },
       meta,
     },
     {
       ok: true,
-      data: { ...valid, summary: "Высокая тревожность мешает работе." },
+      data: { ...valid, summary: "Есть риск саботажа на месте." },
       meta,
     },
   ],
@@ -100,7 +107,7 @@ const retryOk = resolvePositionFitReportLlmValidation({
   attempts: [
     {
       ok: true,
-      data: { ...valid, summary: "Кандидат по методике КОС показал средний уровень." },
+      data: { ...valid, summary: "Высокая тревожность мешает работе." },
       meta,
     },
     { ok: true, data: validPayload, meta },

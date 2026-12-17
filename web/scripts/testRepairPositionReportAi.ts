@@ -57,4 +57,27 @@ assert.ok(
 );
 assert.equal(checked.ok && /возможно/i.test(checked.data.summary), false);
 
+const withStopFactorId = {
+  ...valid,
+  summary: "По CFIT интеллект в норме.",
+  flaws: [
+    {
+      title: "Стоп",
+      short: "Стоп",
+      requirement_ids: ["r_gerch_not_in", partialIds[0]!],
+      duty_refs: ["unknown_duty"],
+      data: "x",
+      impact: "y",
+      action: "z",
+    },
+  ],
+};
+const stopCheck = validatePositionReportAi({ context, payload: withStopFactorId });
+assert.equal(stopCheck.ok, true, stopCheck.ok ? "" : stopCheck.issues.map((i) => i.message).join("; "));
+assert.equal(
+  stopCheck.ok && stopCheck.data.flaws.some((f) => f.requirement_ids.includes("r_gerch_not_in")),
+  false
+);
+assert.equal(stopCheck.ok && /cfit/i.test(JSON.stringify(stopCheck.data)), false);
+
 console.log("testRepairPositionReportAi: OK");

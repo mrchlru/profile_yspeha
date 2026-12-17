@@ -44,7 +44,9 @@ const withMethod = {
   ...valid,
   summary: "Кандидат по методике КОС показал средний уровень организации.",
 };
-assert.equal(validatePositionReportAi({ context, payload: withMethod }).ok, false);
+const methodCheck = validatePositionReportAi({ context, payload: withMethod });
+assert.equal(methodCheck.ok, true, "методики вычищаются repair-слоем");
+assert.equal(methodCheck.ok && /кос/i.test(methodCheck.data.summary), false);
 
 const withHedge = { ...valid, summary: "Возможно, кандидат подойдёт при доработке." };
 const hedgeCheck = validatePositionReportAi({ context, payload: withHedge });

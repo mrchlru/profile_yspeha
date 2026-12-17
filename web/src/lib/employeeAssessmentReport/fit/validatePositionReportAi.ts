@@ -5,27 +5,8 @@ import {
   positionReportAiSchema,
   type PositionReportAiPayload,
 } from "@/lib/employeeAssessmentReport/fit/positionReportAiSchema";
+import { POSITION_REPORT_HARD_FAIL_FRAGMENTS } from "@/lib/employeeAssessmentReport/fit/positionReportForbiddenTerms";
 import { repairPositionReportAiPayload } from "@/lib/employeeAssessmentReport/fit/repairPositionReportAiPayload";
-
-/** Подстроки (без \\b — кириллица и латиница в одном списке). */
-const STOP_WORD_FRAGMENTS = [
-  "кэттелл",
-  "cfit",
-  "mbi",
-  "кос",
-  "ипв",
-  "изр",
-  "роттер",
-  "герчиков",
-  "рукавишников",
-  "томас",
-  "килманн",
-  "возможно",
-  "вероятно",
-  "тревожност",
-  "саботаж",
-  "диагноз",
-] as const;
 
 export type PositionReportValidationIssue = {
   code: string;
@@ -106,7 +87,7 @@ export function validatePositionReportAi(input: {
   }
 
   const blob = JSON.stringify(data);
-  for (const fragment of STOP_WORD_FRAGMENTS) {
+  for (const fragment of POSITION_REPORT_HARD_FAIL_FRAGMENTS) {
     if (_textHasStopFragment(blob, fragment)) {
       issues.push({ code: "stop_word", message: `запрещённое слово: ${fragment}` });
     }

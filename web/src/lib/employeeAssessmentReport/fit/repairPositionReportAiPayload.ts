@@ -1,24 +1,50 @@
 import type { PositionReportContext } from "@/lib/employeeAssessmentReport/fit/buildPositionReportContext";
 import type { PositionReportAiPayload } from "@/lib/employeeAssessmentReport/fit/positionReportAiSchema";
+import { POSITION_REPORT_SCRUB_FRAGMENTS } from "@/lib/employeeAssessmentReport/fit/positionReportForbiddenTerms";
 import {
   qualityStatusKeyFromContextStatus,
   qualityStatusTemplate,
 } from "@/lib/employeeAssessmentReport/qualityStatusTemplates";
 
-/** Без \\b: в JS граница слова не видит кириллицу. */
-const HEDGE_RE =
-  /(?:^|[^\p{L}\p{N}_])(?:возможно|вероятно|может быть|не исключено|скорее всего|предположительно)(?=$|[^\p{L}\p{N}_])/giu;
-
 /**
  * Мягкая починка ответа ИИ перед жёсткой проверкой ТЗ 5.4:
- * убрать смягчители и дописать flaws для partial/not_met без ссылки.
+ * вычистить методики/смягчители, убрать чужие id, дописать flaws.
  */
 export function repairPositionReportAiPayload(
   payload: PositionReportAiPayload,
   context: PositionReportContext
 ): PositionReportAiPayload {
-  const scrubbed = _scrubHedgesInPayload(payload);
-  return _ensureFlawCoverage(scrubbed, context);
+  const scrubbed = _mapPayloadStrings(payload, _scrubForbiddenText);
+  const sanitized = _sanitizeRequirementRefs(scrubbed, context);
+  return _ensureFlawCoverage(sanitized, context);
+}
+
+function _sanitizeRequirementRefs(
+  payload: PositionReportAiPayload,
+  context: PositionReportContext
+): PositionReportAiPayload {
+  const partialOrNotMet = new Set(
+    context.requirements
+      .filter((row) => row.status === "частично" || row.status === "не выполнено")
+      .map((row) => row.id)
+  );
+  const metIds = new Set(
+    context.requirements.filter((row) => row.status === "выполнено").map((row) => row.id)
+  );
+  const dutyIds = new Set(context.position.duty_groups.map((group) => group.id));
+
+  return {
+    ...payload,
+    flaws: payload.flaws.map((flaw) => ({
+      ...flaw,
+      requirement_ids: flaw.requirement_ids.filter((id) => partialOrNotMet.has(id)),
+      duty_refs: flaw.duty_refs.filter((id) => dutyIds.has(id)),
+    })),
+    strengths: payload.strengths.map((row) => ({
+      ...row,
+      requirement_ids: row.requirement_ids.filter((id) => metIds.has(id)),
+    })),
+  };
 }
 
 function _ensureFlawCoverage(
@@ -37,7 +63,9 @@ function _ensureFlawCoverage(
         title: text,
         short: text,
         requirement_ids: [row.id],
-        duty_refs: [...row.duty_refs],
+        duty_refs: [...row.duty_refs].filter((id) =>
+          context.position.duty_groups.some((group) => group.id === id)
+        ),
         data: row.result,
         impact: `Для обязанностей по качеству «${row.quality}» это снижает надёжность результата.`,
         action: "Проверить на практике в течение 3 месяцев.",
@@ -50,46 +78,49 @@ function _ensureFlawCoverage(
   return { ...payload, flaws: [...payload.flaws, ...extra].slice(0, 6) };
 }
 
-function _scrubHedgesInPayload(payload: PositionReportAiPayload): PositionReportAiPayload {
+function _mapPayloadStrings(
+  payload: PositionReportAiPayload,
+  mapText: (text: string) => string
+): PositionReportAiPayload {
   return {
     ...payload,
-    summary: _scrubHedges(payload.summary),
-    verdict_note: _scrubHedges(payload.verdict_note),
-    psych_state: _scrubHedges(payload.psych_state),
-    conditions: payload.conditions.map(_scrubHedges),
+    summary: mapText(payload.summary),
+    verdict_note: mapText(payload.verdict_note),
+    psych_state: mapText(payload.psych_state),
+    conditions: payload.conditions.map(mapText),
     flaws: payload.flaws.map((flaw) => ({
       ...flaw,
-      title: _scrubHedges(flaw.title),
-      short: _scrubHedges(flaw.short),
-      data: _scrubHedges(flaw.data),
-      impact: _scrubHedges(flaw.impact),
-      action: _scrubHedges(flaw.action),
+      title: mapText(flaw.title),
+      short: mapText(flaw.short),
+      data: mapText(flaw.data),
+      impact: mapText(flaw.impact),
+      action: mapText(flaw.action),
     })),
     strengths: payload.strengths.map((row) => ({
       ...row,
-      title: _scrubHedges(row.title),
-      text: _scrubHedges(row.text),
+      title: mapText(row.title),
+      text: mapText(row.text),
     })),
     motivation: {
-      summary: _scrubHedges(payload.motivation.summary),
-      works: _scrubHedges(payload.motivation.works),
-      not_works: _scrubHedges(payload.motivation.not_works),
-      must: _scrubHedges(payload.motivation.must),
+      summary: mapText(payload.motivation.summary),
+      works: mapText(payload.motivation.works),
+      not_works: mapText(payload.motivation.not_works),
+      must: mapText(payload.motivation.must),
     },
     missing: payload.missing.map((row) => ({
       ...row,
-      why: _scrubHedges(row.why),
-      what_to_pass: _scrubHedges(row.what_to_pass),
+      why: mapText(row.why),
+      what_to_pass: mapText(row.what_to_pass),
     })),
   };
 }
 
-function _scrubHedges(text: string): string {
-  const cleaned = text
-    .replace(HEDGE_RE, (match) => {
-      const lead = match.charAt(0);
-      return /[\p{L}\p{N}_]/u.test(lead) ? lead : "";
-    })
+function _scrubForbiddenText(text: string): string {
+  let cleaned = text;
+  for (const fragment of POSITION_REPORT_SCRUB_FRAGMENTS) {
+    cleaned = _removeFragment(cleaned, fragment);
+  }
+  cleaned = cleaned
     .replace(/\s+([,.!;:?])/g, "$1")
     .replace(/^[,.\s:;!?-]+/u, "")
     .replace(/\s{2,}/g, " ")
@@ -98,4 +129,13 @@ function _scrubHedges(text: string): string {
     return text.trim();
   }
   return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+}
+
+function _removeFragment(text: string, fragment: string): string {
+  const escaped = fragment.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re = new RegExp(
+    `(^|[^\\p{L}\\p{N}_])${escaped}(?=$|[^\\p{L}\\p{N}_])`,
+    "giu"
+  );
+  return text.replace(re, (match, lead: string) => lead);
 }
