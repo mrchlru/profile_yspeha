@@ -4,8 +4,10 @@ import {
   type PositionReportContext,
 } from "@/lib/employeeAssessmentReport/fit/buildPositionReportContext";
 import { buildPositionFitReportFallback } from "@/lib/employeeAssessmentReport/fit/buildPositionFitReportFallback";
+import { normalizePositionReportAiJson } from "@/lib/employeeAssessmentReport/fit/normalizePositionReportAiJson";
 import type { PositionReportAiPayload } from "@/lib/employeeAssessmentReport/fit/positionReportAiSchema";
 import { positionReportAiSchema } from "@/lib/employeeAssessmentReport/fit/positionReportAiSchema";
+import { POSITION_REPORT_JSON_CONTRACT } from "@/lib/employeeAssessmentReport/fit/positionReportJsonContract";
 import { resolvePositionFitReportLlmValidation } from "@/lib/employeeAssessmentReport/fit/resolvePositionFitReportLlmValidation";
 import { validatePositionReportAi } from "@/lib/employeeAssessmentReport/fit/validatePositionReportAi";
 import type {
@@ -94,6 +96,7 @@ async function _callPositionReportLlm(
 > {
   const system = loadSystemPrompt();
   const userParts = [
+    POSITION_REPORT_JSON_CONTRACT,
     "Контекст заключения (JSON):",
     JSON.stringify(context),
   ];
@@ -113,7 +116,8 @@ async function _callPositionReportLlm(
     ],
     parseJson: (text) => {
       try {
-        const parsed = positionReportAiSchema.safeParse(JSON.parse(text));
+        const normalized = normalizePositionReportAiJson(JSON.parse(text), context);
+        const parsed = positionReportAiSchema.safeParse(normalized);
         if (!parsed.success) {
           return { ok: false, error: parsed.error.message };
         }

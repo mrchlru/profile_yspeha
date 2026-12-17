@@ -1,5 +1,6 @@
 import type { PositionReportContext } from "@/lib/employeeAssessmentReport/fit/buildPositionReportContext";
 import { checkPositionReportLevelConsistency } from "@/lib/employeeAssessmentReport/fit/checkPositionReportLevelConsistency";
+import { normalizePositionReportAiJson } from "@/lib/employeeAssessmentReport/fit/normalizePositionReportAiJson";
 import {
   positionReportAiSchema,
   type PositionReportAiPayload,
@@ -39,7 +40,9 @@ export function validatePositionReportAi(input: {
 }):
   | { ok: true; data: PositionReportAiPayload; warnings: ReadonlyArray<string> }
   | { ok: false; issues: PositionReportValidationIssue[]; warnings: ReadonlyArray<string> } {
-  const parsed = positionReportAiSchema.safeParse(input.payload);
+  const parsed = positionReportAiSchema.safeParse(
+    normalizePositionReportAiJson(input.payload, input.context)
+  );
   if (!parsed.success) {
     return {
       ok: false,

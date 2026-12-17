@@ -26,4 +26,4 @@ export const POSITION_REPORT_SYSTEM_PROMPT_V1 = `Ты — эксперт по о
 - При вердикте «не подходит» прямо назови, какие требования или стоп-факторы его дали.
 - Данные из data_quality упоминай одной фразой в разделе «Недостающие данные».
 
-Ответ — строго JSON по схеме.`;
+Ответ — строго JSON по схеме с полями summary, verdict_note, flaws[], strengths[] (объекты, не строки), conditions[], psych_state, motivation{summary,works,not_works,must}, missing[] (объекты с requirement_id/why/what_to_pass).`;
