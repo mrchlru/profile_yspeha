@@ -67,4 +67,42 @@ const levelCheck = validatePositionReportAi({ context, payload: withLevelMismatc
 assert.equal(levelCheck.ok, true, "5.4.5 — предупреждение, не ошибка");
 assert.ok((levelCheck.warnings?.length ?? 0) >= 0);
 
+const withInternalId = {
+  ...valid,
+  summary: "См. требование r_org и направление d_ops в профиле.",
+};
+const idCheck = validatePositionReportAi({ context, payload: withInternalId });
+assert.equal(idCheck.ok, false, "внутренние id в тексте — ошибка");
+assert.ok(
+  idCheck.ok === false && idCheck.issues.some((issue) => issue.code === "internal_id")
+);
+
+const desiredPartial = context.requirements.find(
+  (row) =>
+    row.type === "желательное" &&
+    (row.status === "частично" || row.status === "не выполнено")
+);
+if (desiredPartial) {
+  const withTypeMismatch = {
+    ...valid,
+    flaws: [
+      {
+        title: `${desiredPartial.quality}: обязательное не выполнено`,
+        short: "обязательное требование сорвано",
+        requirement_ids: [desiredPartial.id],
+        duty_refs: [],
+        data: desiredPartial.result,
+        impact: "Снижает надёжность результата на должности.",
+        action: "Проверить на практике в течение 3 месяцев.",
+      },
+    ],
+  };
+  const typeCheck = validatePositionReportAi({ context, payload: withTypeMismatch });
+  assert.equal(typeCheck.ok, false, "расхождение типа с профилем — ошибка");
+  assert.ok(
+    typeCheck.ok === false &&
+      typeCheck.issues.some((issue) => issue.code === "requirement_type_mismatch")
+  );
+}
+
 console.log("testPositionFitReportValidation: OK");

@@ -16,6 +16,15 @@ const MOTIVATION: ReadonlyArray<CategoryEntry> = [
   },
 ];
 
+/** Полные названия типов мотивации для текста отчёта (не для бланка). */
+const MOTIVATION_REPORT_TITLE: Record<string, string> = {
+  PR: "профессиональный",
+  IN: "инструментальный",
+  PA: "патриотический",
+  HO: "хозяйский",
+  ST: "люмпенский",
+};
+
 const CONFLICT: ReadonlyArray<CategoryEntry> = [
   {
     code: "competing",
@@ -39,6 +48,15 @@ const CONFLICT: ReadonlyArray<CategoryEntry> = [
     test: (v) => v === "ACCOMMODATING" || v.startsWith("ПРИСПОС") || v.startsWith("УСТУП"),
   },
 ];
+
+/** Подписи конфликта для текста отчёта (бланк оставляет «Приспособление»). */
+const CONFLICT_REPORT_TITLE: Record<string, string> = {
+  competing: "Соперничество",
+  collaborating: "Сотрудничество",
+  compromising: "Компромисс",
+  avoiding: "Избегание",
+  accommodating: "Уступчивость",
+};
 
 export const ALL_MOTIVATION_TITLES: ReadonlyArray<string> = MOTIVATION.map((row) => row.title);
 
@@ -67,4 +85,19 @@ export function toEngineCategoryCode(evidence: string, raw: string): string {
 /** Подпись для формы и выгрузки в бланк; null — значение не распознано. */
 export function toBlankCategoryTitle(evidence: string, raw: string): string | null {
   return _find(evidence, raw)?.title ?? null;
+}
+
+/** Подпись для текста заключения / таблицы соответствия. */
+export function toReportCategoryTitle(evidence: string, raw: string): string {
+  const found = _find(evidence, raw);
+  if (!found) {
+    return raw.trim();
+  }
+  if (evidence.startsWith("gerchikov.")) {
+    return MOTIVATION_REPORT_TITLE[found.code] ?? found.title;
+  }
+  if (evidence === "thomas.dominant") {
+    return CONFLICT_REPORT_TITLE[found.code] ?? found.title;
+  }
+  return found.title;
 }

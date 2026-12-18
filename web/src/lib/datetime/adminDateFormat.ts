@@ -73,6 +73,22 @@ export function formatAdminDateTimeShort(
 }
 
 /**
+ * Дата-время с годом для отчёта о соответствии: «17.12.2026, 15:23» (МСК).
+ */
+export function formatReportDateTimeNumeric(input: Date | string | number): string {
+  const parts = parseMoscowParts(input);
+  if (!parts) {
+    return "—";
+  }
+  const dd = String(parts.day).padStart(2, "0");
+  const mm = String(parts.month).padStart(2, "0");
+  const yyyy = String(parts.year);
+  const hh = String(parts.hour).padStart(2, "0");
+  const min = String(parts.minute).padStart(2, "0");
+  return `${dd}.${mm}.${yyyy}, ${hh}:${min}`;
+}
+
+/**
  * Полная подпись для title/tooltip.
  */
 export function formatAdminDateTimeTitle(input: Date | string | number): string {

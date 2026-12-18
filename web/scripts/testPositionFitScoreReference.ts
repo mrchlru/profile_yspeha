@@ -28,11 +28,20 @@ const fit = computePositionFitScore({
 });
 
 assert.equal(fit.fit_percent, 72);
-assert.equal(fit.verdict, "fits_with_conditions");
+// Обязательные logic/integrity без данных → «мало данных», не «подходит с условиями».
+assert.equal(fit.verdict, "insufficient_data");
 assert.equal(fit.final, false);
 assert.ok(
   fit.unknown_weight_share >= 0.15 && fit.unknown_weight_share <= 0.18,
   `unknown_weight_share=${String(fit.unknown_weight_share)}`
+);
+assert.ok(
+  fit.requirements.some(
+    (row) =>
+      (row.requirement_id === "r_logic" || row.requirement_id === "r_integrity") &&
+      row.status === "unknown"
+  ),
+  "есть обязательные без данных"
 );
 
 const partialCount = fit.requirements.filter((r) => r.status === "partial").length;

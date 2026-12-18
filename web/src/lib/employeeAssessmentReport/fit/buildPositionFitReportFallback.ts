@@ -40,7 +40,7 @@ export function buildPositionFitReportFallback(
   const conditions: string[] = [];
   if (context.fit.verdict === "подходит с условиями" || !context.fit.final) {
     for (const miss of context.missing) {
-      if (miss.type === "must") {
+      if (miss.type === "обязательное" || miss.type === "must") {
         conditions.push(`Получить данные: ${miss.quality}.`);
       }
     }

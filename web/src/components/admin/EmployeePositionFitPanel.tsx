@@ -47,7 +47,14 @@ type FitDetail = {
     verdictLabel: string;
     fit: { fit_percent: number | null; final: boolean; verdict: string };
     coverageLine: string;
-    chartRows: ReadonlyArray<{
+    statusCounters?: {
+      met: number;
+      partial: number;
+      not_met: number;
+      unknown: number;
+      totalCounted: number;
+    };
+    chartRows?: ReadonlyArray<{
       label: string;
       status: string;
       normLabel: string;
@@ -383,7 +390,7 @@ export function EmployeePositionFitPanel({
 type PreviewProps = { detail: FitDetail };
 
 function FitReportPreview({ detail }: PreviewProps): React.ReactElement {
-  const { ai, verdictLabel, fit, coverageLine, chartRows } = detail.document;
+  const { ai, verdictLabel, fit, coverageLine, statusCounters } = detail.document;
   return (
     <div className={`space-y-2 text-[13px] leading-relaxed ${adminPanelMutedTextClass}`}>
       <p>
@@ -393,18 +400,11 @@ function FitReportPreview({ detail }: PreviewProps): React.ReactElement {
         {!fit.final ? " — предварительно" : ""}
       </p>
       <p>{coverageLine}</p>
-      {chartRows.length > 0 ? (
-        <ul className="space-y-1 rounded-lg border border-[var(--admin-border)] px-2 py-1.5">
-          {chartRows.map((row) => (
-            <li
-              key={row.label}
-              className="cursor-help truncate text-[12px]"
-              title={`${row.label}\nНорма: ${row.normLabel}\nРезультат: ${row.resultLabel}`}
-            >
-              {row.label}
-            </li>
-          ))}
-        </ul>
+      {statusCounters ? (
+        <p className="rounded-lg border border-[var(--admin-border)] px-2 py-1.5 text-[12px]">
+          Выполнено {String(statusCounters.met)} · частично {String(statusCounters.partial)} · не
+          выполнено {String(statusCounters.not_met)} · нет данных {String(statusCounters.unknown)}
+        </p>
       ) : null}
       <p className="whitespace-pre-wrap text-[var(--admin-text)]">{ai.summary}</p>
       {ai.verdict_note ? (

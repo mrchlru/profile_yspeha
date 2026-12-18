@@ -13,14 +13,8 @@ import {
 } from "docx";
 import sharp from "sharp";
 
-import {
-  positionFitAppendixScaleLabel,
-  type PositionFitReportDocument,
-} from "@/lib/employeeAssessmentReport/fit/assemblePositionFitReportDocument";
-import {
-  buildPositionFitRequirementsChartSvg,
-  rasterizePositionFitChartPng,
-} from "@/lib/employeeAssessmentReport/fit/positionFitRequirementsChart";
+import type { PositionFitReportDocument } from "@/lib/employeeAssessmentReport/fit/assemblePositionFitReportDocument";
+import { rasterizePositionFitChartPng } from "@/lib/employeeAssessmentReport/fit/positionFitRequirementsChart";
 import { positionFitVerdictColorHex } from "@/lib/employeeAssessmentReport/fit/positionFitVerdictLabels";
 import { sanitizeDocxPlainText } from "@/lib/admin/reportExportDocxShell";
 import type { PositionFitBurnoutRow } from "@/lib/employeeAssessmentReport/fit/buildPositionFitBurnoutRows";
@@ -34,28 +28,24 @@ const HEADING_COLOR = "1F3A5F";
  */
 export async function buildPositionFitDocx(doc: PositionFitReportDocument): Promise<Buffer> {
   const chartParagraphs: Paragraph[] = [];
-  if (doc.chartRows.length > 0) {
-    const png = await rasterizePositionFitChartPng(
-      buildPositionFitRequirementsChartSvg(doc.chartRows)
-    );
-    const meta = await sharp(png).metadata();
-    const widthPx = 520;
-    const heightPx =
-      meta.width && meta.height
-        ? Math.max(80, Math.round((widthPx * meta.height) / meta.width))
-        : 160;
-    chartParagraphs.push(
-      new Paragraph({
-        children: [
-          new ImageRun({
-            type: "png",
-            data: png,
-            transformation: { width: widthPx, height: heightPx },
-          }),
-        ],
-      })
-    );
-  }
+  const png = await rasterizePositionFitChartPng(doc.statusCountersSvg);
+  const meta = await sharp(png).metadata();
+  const widthPx = 520;
+  const heightPx =
+    meta.width && meta.height
+      ? Math.max(80, Math.round((widthPx * meta.height) / meta.width))
+      : 88;
+  chartParagraphs.push(
+    new Paragraph({
+      children: [
+        new ImageRun({
+          type: "png",
+          data: png,
+          transformation: { width: widthPx, height: heightPx },
+        }),
+      ],
+    })
+  );
 
   const children: Array<Paragraph | Table> = [
     _heading(`Заключение о соответствии должности`),
@@ -78,7 +68,9 @@ export async function buildPositionFitDocx(doc: PositionFitReportDocument): Prom
       ? [_body("Условия назначения:"), ...doc.ai.conditions.map((line) => _body(`• ${line}`))]
       : []),
     _heading("2. Профиль должности", HeadingLevel.HEADING_2),
-    _dutyMatrixTable(doc),
+    _body("Направления работы по должностной инструкции", { bold: true }),
+    _dutyDirectionsTable(doc),
+    _body(_requirementsCompositionLine(doc)),
     ...(doc.stopFactorCatalog.length > 0
       ? [
           _body("Стоп-факторы:"),
@@ -93,7 +85,7 @@ export async function buildPositionFitDocx(doc: PositionFitReportDocument): Prom
       : []),
     _heading("3. Соответствие требованиям", HeadingLevel.HEADING_2),
     ...chartParagraphs,
-    _requirementsTable(doc),
+    ..._groupedRequirementsTables(doc),
     _heading("4. Недостатки (подробно)", HeadingLevel.HEADING_2),
     ...doc.ai.flaws.flatMap((flaw) => [
       _body(flaw.title, { bold: true }),
@@ -103,9 +95,7 @@ export async function buildPositionFitDocx(doc: PositionFitReportDocument): Prom
     ]),
     _heading("5. Психологическое состояние", HeadingLevel.HEADING_2),
     _body(doc.ai.psych_state),
-    ...(doc.burnoutRows.length > 0
-      ? [_burnoutTable(doc.burnoutRows)]
-      : []),
+    ...(doc.burnoutRows.length > 0 ? [_burnoutTable(doc.burnoutRows)] : []),
     _heading("6. Мотивация и управление", HeadingLevel.HEADING_2),
     _body(doc.ai.motivation.summary),
     _body(`Работает: ${doc.ai.motivation.works}`),
@@ -116,12 +106,9 @@ export async function buildPositionFitDocx(doc: PositionFitReportDocument): Prom
     _heading("8. Как рассчитан результат", HeadingLevel.HEADING_2),
     _body(doc.calculationText),
     _heading("Приложение: исходные показатели", HeadingLevel.HEADING_2),
-    ...doc.scorecards.flatMap((card) =>
-      card.scales.map((scale) =>
-        _body(
-          `${positionFitAppendixScaleLabel(scale.evidence_id, scale.name)}: ${String(scale.raw)} · ${scale.level_label}`
-        )
-      )
+    _body("Показатели выгорания и рисков — в разделе 5, здесь не повторяются."),
+    ...doc.appendixRows.map((row) =>
+      _body(`${row.label}: ${row.value} · ${row.levelLabel}`)
     ),
   ];
 
@@ -143,6 +130,18 @@ export async function buildPositionFitDocx(doc: PositionFitReportDocument): Prom
     ],
   });
   return Buffer.from(await Packer.toBuffer(document));
+}
+
+function _requirementsCompositionLine(doc: PositionFitReportDocument): string {
+  const must = doc.requirementGroups.must.length;
+  const desired = doc.requirementGroups.desired.length;
+  const reference = doc.requirementGroups.reference.length;
+  return (
+    `Состав требований: ${String(must)} обязательных, ${String(desired)} желательных` +
+    (reference > 0
+      ? ` и ${String(reference)} справочных (не влияют на процент). Полный список — в разделе 3.`
+      : ". Полный список — в разделе 3.")
+  );
 }
 
 function _headerMetaTable(doc: PositionFitReportDocument): Table {
@@ -169,19 +168,19 @@ function _headerMetaTable(doc: PositionFitReportDocument): Table {
 
 function _missingTable(doc: PositionFitReportDocument): Table {
   const header = new TableRow({
-    children: ["Что не оценено", "Зачем по ДИ", "Что дать пройти"].map((text) =>
+    children: ["Что не оценено", "Норма", "Что дать пройти"].map((text) =>
       _tableCell(text, true)
     ),
   });
   const body =
-    doc.ai.missing.length > 0
-      ? doc.ai.missing.map(
+    doc.missingTableRows.length > 0
+      ? doc.missingTableRows.map(
           (row, index) =>
             new TableRow({
               children: [
-                _tableCell(row.requirement_id, false, index % 2 === 1 ? "F5F7FA" : undefined),
-                _tableCell(row.why),
-                _tableCell(row.what_to_pass),
+                _tableCell(row.quality, false, index % 2 === 1 ? "F5F7FA" : undefined),
+                _tableCell(row.norm),
+                _tableCell(row.whatToPass),
               ],
             })
         )
@@ -216,16 +215,17 @@ function _burnoutTable(rows: ReadonlyArray<PositionFitBurnoutRow>): Table {
   });
 }
 
-function _dutyMatrixTable(doc: PositionFitReportDocument): Table {
+function _dutyDirectionsTable(doc: PositionFitReportDocument): Table {
   const header = new TableRow({
-    children: ["Обязанности по ДИ", "Что требуется", "Требование"].map((text) =>
-      _tableCell(text, true)
-    ),
+    children: ["№", "Направление"].map((text) => _tableCell(text, true)),
   });
-  const rows = doc.dutyMatrix.map(
+  const rows = doc.dutyDirections.map(
     (row) =>
       new TableRow({
-        children: [_tableCell(row.duties), _tableCell(row.needs), _tableCell(row.requirement)],
+        children: [
+          _tableCell(String(row.index)),
+          _tableCell(`${row.title}: ${row.items.join("; ")}`),
+        ],
       })
   );
   return new Table({
@@ -234,18 +234,38 @@ function _dutyMatrixTable(doc: PositionFitReportDocument): Table {
   });
 }
 
-function _requirementsTable(doc: PositionFitReportDocument): Table {
+function _groupedRequirementsTables(doc: PositionFitReportDocument): Array<Paragraph | Table> {
+  const blocks: Array<Paragraph | Table> = [];
+  const groups: Array<{
+    title: string;
+    rows: typeof doc.requirementGroups.must;
+  }> = [
+    { title: "Обязательные", rows: doc.requirementGroups.must },
+    { title: "Желательные", rows: doc.requirementGroups.desired },
+    { title: "Справочно", rows: doc.requirementGroups.reference },
+  ];
+  for (const group of groups) {
+    if (group.rows.length === 0) {
+      continue;
+    }
+    blocks.push(_body(group.title, { bold: true }));
+    blocks.push(_requirementsTable(group.rows));
+  }
+  return blocks;
+}
+
+function _requirementsTable(
+  rows: PositionFitReportDocument["requirementTableRows"]
+): Table {
   const header = new TableRow({
-    children: ["Требование", "Тип", "Вес", "Норма", "Результат", "Статус"].map((text) =>
+    children: ["Требование", "Норма", "Результат", "Статус"].map((text) =>
       _tableCell(text, true)
     ),
   });
-  const rows = doc.requirementTableRows.map((row, index) => {
+  const body = rows.map((row, index) => {
     return new TableRow({
       children: [
         _tableCell(row.label, false, index % 2 === 1 ? "F5F7FA" : undefined),
-        _tableCell(row.type),
-        _tableCell(String(row.weight)),
         _tableCell(row.norm),
         _tableCell(row.result),
         _tableCell(row.status, false, _statusFill(row.statusCode)),
@@ -254,7 +274,7 @@ function _requirementsTable(doc: PositionFitReportDocument): Table {
   });
   return new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
-    rows: [header, ...rows],
+    rows: [header, ...body],
   });
 }
 
@@ -299,7 +319,10 @@ function _tableCell(text: string, header = false, fill?: string): TableCell {
   });
 }
 
-function _heading(text: string, level: (typeof HeadingLevel)[keyof typeof HeadingLevel] = HeadingLevel.HEADING_1): Paragraph {
+function _heading(
+  text: string,
+  level: (typeof HeadingLevel)[keyof typeof HeadingLevel] = HeadingLevel.HEADING_1
+): Paragraph {
   return new Paragraph({
     heading: level,
     children: [

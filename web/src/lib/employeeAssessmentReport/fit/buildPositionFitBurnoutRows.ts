@@ -11,23 +11,26 @@ export type PositionFitBurnoutRow = {
 };
 
 const BURNOUT_EVIDENCE_IDS = [
-  "rukavishnikov.PI",
-  "rukavishnikov.LO",
-  "rukavishnikov.PM",
   "rukavishnikov.IPV",
-  "rukavishnikov.IZR",
-  "maslach.EE",
+  "rukavishnikov.LO",
+  "rukavishnikov.PI",
   "maslach.DP",
   "maslach.PA",
+  "rukavishnikov.PM",
+  "rukavishnikov.IZR",
   "stress.resilience",
+  "sect.max",
+  "risk.propensity",
 ] as const;
 
 /**
  * Показатели выгорания и стресса для раздела 5 отчёта (ТЗ 6.1).
+ * Maslach EE не дублируем, если уже есть PI — одно название «Эмоциональное истощение».
  */
 export function buildPositionFitBurnoutRows(
   scorecards: ReadonlyArray<ScoreCard>
 ): PositionFitBurnoutRow[] {
+  const hasPi = Boolean(_findScale(scorecards, "rukavishnikov.PI"));
   const rows: PositionFitBurnoutRow[] = [];
   for (const evidenceId of BURNOUT_EVIDENCE_IDS) {
     const scale = _findScale(scorecards, evidenceId);
@@ -40,6 +43,21 @@ export function buildPositionFitBurnoutRows(
       levelLabel: scale.level_label,
       emphasis: _burnoutEmphasis(scale),
     });
+  }
+  if (!hasPi) {
+    const ee = _findScale(scorecards, "maslach.EE");
+    if (ee) {
+      rows.splice(
+        Math.min(2, rows.length),
+        0,
+        {
+          label: qualityReportLabel("maslach.EE", ee.name),
+          value: String(ee.raw),
+          levelLabel: ee.level_label,
+          emphasis: _burnoutEmphasis(ee),
+        }
+      );
+    }
   }
   return rows;
 }

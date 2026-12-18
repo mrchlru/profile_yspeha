@@ -13,6 +13,8 @@ export type PositionReportValidationIssue = {
   message: string;
 };
 
+const INTERNAL_ID_RE = /\b(?:r|d)_[a-z0-9_]+\b/giu;
+
 /**
  * Проверяет ответ ИИ перед сохранением (ТЗ 5.4).
  */
@@ -93,6 +95,20 @@ export function validatePositionReportAi(input: {
     }
   }
 
+  for (const hit of _findInternalIdsInUserText(data)) {
+    issues.push({
+      code: "internal_id",
+      message: `внутренний id в тексте: ${hit}`,
+    });
+  }
+
+  for (const mismatch of _findRequirementTypeMismatches(data, input.context)) {
+    issues.push({
+      code: "requirement_type_mismatch",
+      message: mismatch,
+    });
+  }
+
   const allowedNumbers = _collectContextNumbers(input.context);
   for (const unknown of _findUnknownNumbers(data, allowedNumbers)) {
     issues.push({ code: "unknown_number", message: `число вне контекста: ${unknown}` });
@@ -118,11 +134,141 @@ function _textHasStopFragment(text: string, fragment: string): boolean {
   return text.toLowerCase().includes(needle);
 }
 
+/**
+ * Внутренние id (r_*, d_*) запрещены в пользовательском тексте;
+ * массивы requirement_ids / duty_refs не проверяем.
+ */
+function _findInternalIdsInUserText(data: PositionReportAiPayload): string[] {
+  const texts: string[] = [
+    data.summary,
+    data.verdict_note,
+    data.psych_state,
+    ...data.conditions,
+    data.motivation.summary,
+    data.motivation.works,
+    data.motivation.not_works,
+    data.motivation.must,
+  ];
+  for (const flaw of data.flaws) {
+    texts.push(flaw.title, flaw.short, flaw.data, flaw.impact, flaw.action);
+  }
+  for (const strength of data.strengths) {
+    texts.push(strength.title, strength.text);
+  }
+  for (const missing of data.missing) {
+    texts.push(missing.why, missing.what_to_pass);
+  }
+  const found: string[] = [];
+  for (const text of texts) {
+    for (const match of text.matchAll(INTERNAL_ID_RE)) {
+      const id = match[0];
+      if (!found.includes(id)) {
+        found.push(id);
+      }
+    }
+  }
+  return found;
+}
+
+/**
+ * Тип требования (обязательное/желательное) в тексте должен совпадать с профилем.
+ */
+function _findRequirementTypeMismatches(
+  data: PositionReportAiPayload,
+  context: PositionReportContext
+): string[] {
+  const issues: string[] = [];
+  const byId = new Map(context.requirements.map((row) => [row.id, row]));
+  const byQuality = new Map(
+    context.requirements.map((row) => [row.quality.toLowerCase(), row])
+  );
+
+  for (const flaw of data.flaws) {
+    const blob = `${flaw.title} ${flaw.short} ${flaw.data} ${flaw.impact} ${flaw.action}`;
+    const mentionedType = _extractMentionedType(blob);
+    if (!mentionedType) {
+      continue;
+    }
+    for (const reqId of flaw.requirement_ids) {
+      const req = byId.get(reqId);
+      if (!req) {
+        continue;
+      }
+      if (req.type !== mentionedType) {
+        issues.push(
+          `flaw «${flaw.title}»: в тексте «${mentionedType}», в профиле «${req.type}» (${req.quality})`
+        );
+      }
+    }
+  }
+
+  const allText = [
+    data.summary,
+    data.verdict_note,
+    ...data.flaws.flatMap((flaw) => [flaw.title, flaw.short, flaw.data, flaw.impact, flaw.action]),
+    ...data.strengths.flatMap((row) => [row.title, row.text]),
+  ].join("\n");
+
+  for (const req of context.requirements) {
+    const quality = req.quality;
+    if (quality.length < 4) {
+      continue;
+    }
+    const re = new RegExp(
+      `${_escapeRegExp(quality)}[^\\n.]{0,40}(обязательн\\w*|желательн\\w*)`,
+      "iu"
+    );
+    const match = allText.match(re);
+    if (!match?.[1]) {
+      continue;
+    }
+    const mentioned = match[1].toLowerCase().startsWith("обязатель")
+      ? "обязательное"
+      : "желательное";
+    if (mentioned !== req.type) {
+      issues.push(
+        `для «${quality}» в тексте «${mentioned}», в профиле «${req.type}»`
+      );
+    }
+  }
+
+  // Strengths: если в тексте указан тип — сверить с первым requirement_id.
+  for (const strength of data.strengths) {
+    const mentionedType = _extractMentionedType(`${strength.title} ${strength.text}`);
+    if (!mentionedType) {
+      continue;
+    }
+    for (const reqId of strength.requirement_ids) {
+      const req = byId.get(reqId) ?? byQuality.get(strength.title.toLowerCase());
+      if (req && req.type !== mentionedType) {
+        issues.push(
+          `strength «${strength.title}»: в тексте «${mentionedType}», в профиле «${req.type}»`
+        );
+      }
+    }
+  }
+
+  return issues;
+}
+
+function _extractMentionedType(text: string): "обязательное" | "желательное" | null {
+  if (/обязательн/i.test(text)) {
+    return "обязательное";
+  }
+  if (/желательн/i.test(text)) {
+    return "желательное";
+  }
+  return null;
+}
+
+function _escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 function _collectContextNumbers(context: PositionReportContext): Set<string> {
   const raw = JSON.stringify(context);
   const matches = raw.match(/\d+(?:[.,]\d+)?/g) ?? [];
   const set = new Set(matches.map((part) => part.replace(",", ".")));
-  // Сроки в шаблонах действий и типовая норма IQ.
   for (const value of ["3", "6", "12", "30", "100"]) {
     set.add(value);
   }

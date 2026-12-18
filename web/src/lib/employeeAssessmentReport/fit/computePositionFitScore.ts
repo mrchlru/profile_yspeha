@@ -6,6 +6,7 @@ import {
 import { isPositionFitReferenceOnlyEvidence } from "@/lib/employeeAssessmentReport/fit/positionFitReferenceOnlyEvidence";
 import {
   readCategoryCodeForEvidence,
+  readCategoryCodesForEvidence,
   resolveEvidenceFromScorecards,
 } from "@/lib/employeeAssessmentReport/fit/resolveEvidenceFromScorecards";
 import type {
@@ -18,8 +19,8 @@ import type {
   PositionRequirement,
 } from "@/lib/employeeAssessmentReport/positionProfiles/positionProfileTypes";
 import {
-  toBlankCategoryTitle,
   toEngineCategoryCode,
+  toReportCategoryTitle,
 } from "@/lib/positionProfiles/positionCategoryCodes";
 import type { RiskRuleFlag } from "@/lib/employeeAssessmentReport/rules/ruleEngineTypes";
 import type { ScoreCard, ScoreLevel } from "@/lib/employeeAssessmentReport/types/scoreCardTypes";
@@ -58,28 +59,51 @@ export function computePositionFitScore(input: {
     input.rule_flags
   );
 
-  let verdict: PositionFitVerdict = "does_not_fit";
-  let fit_percent: number | null = null;
+  const fit_percent = totalWeight > 0 ? Math.round((earned / totalWeight) * 100) : null;
   const mustIds = new Set(input.profile.requirements.filter((r) => r.type === "must").map((r) => r.id));
-  const mustUnknown = requirements.some(
-    (r) =>
-      mustIds.has(r.requirement_id) &&
-      !r.reference_only &&
-      r.status === "unknown"
+  const mustResults = requirements.filter(
+    (r) => mustIds.has(r.requirement_id) && !r.reference_only
   );
-  const final = !mustUnknown;
+  const mustNotMet = mustResults.some((r) => r.status === "not_met");
+  const mustUnknown = mustResults.some((r) => r.status === "unknown");
+  const stopHit = stop_factors_triggered.length > 0;
 
-  if (unknownShare > POSITION_FIT_VERDICT_THRESHOLDS.unknownWeightMaxShare) {
+  let verdict: PositionFitVerdict = "does_not_fit";
+  let final = true;
+
+  if (stopHit || mustNotMet) {
+    // Обязательное провалено или стоп — вердикт окончательный, «мало данных» не ставим.
+    verdict = "does_not_fit";
+    final = true;
+  } else if (mustUnknown) {
     verdict = "insufficient_data";
-    fit_percent = totalWeight > 0 ? Math.round((earned / totalWeight) * 100) : null;
-  } else if (totalWeight > 0) {
-    fit_percent = Math.round((earned / totalWeight) * 100);
-    verdict = _verdictFromPercent(
+    final = false;
+  } else if (fit_percent !== null) {
+    const baseVerdict = _verdictFromPercent(
       fit_percent,
       input.profile.requirements,
       requirements,
       stop_factors_triggered
     );
+    if (
+      unknownShare > POSITION_FIT_VERDICT_THRESHOLDS.unknownWeightMaxShare &&
+      _unknownsCanChangeVerdict(
+        baseVerdict,
+        weighted,
+        scored,
+        input.profile.requirements,
+        requirements
+      )
+    ) {
+      verdict = "insufficient_data";
+      final = false;
+    } else {
+      verdict = baseVerdict;
+      final = true;
+    }
+  } else if (allWeight > 0) {
+    verdict = "insufficient_data";
+    final = false;
   }
 
   const motivation_fit = _evaluateMotivationFit(input.profile, input.scorecards);
@@ -106,6 +130,38 @@ function _statusPoints(status: PositionFitRequirementResult["status"]): number {
     return 0.5;
   }
   return 0;
+}
+
+/**
+ * «Мало данных» только если недостающие оценки ещё могут сдвинуть вердикт.
+ * Если must/stop уже решили «не подходит» — сюда не попадаем.
+ */
+function _unknownsCanChangeVerdict(
+  baseVerdict: PositionFitVerdict,
+  weighted: ReadonlyArray<PositionFitRequirementResult>,
+  scored: ReadonlyArray<PositionFitRequirementResult>,
+  defs: ReadonlyArray<PositionRequirement>,
+  results: ReadonlyArray<PositionFitRequirementResult>
+): boolean {
+  const unknowns = weighted.filter((row) => row.status === "unknown");
+  if (unknowns.length === 0) {
+    return false;
+  }
+  if (scored.length === 0) {
+    return true;
+  }
+  const scoredEarned = scored.reduce((sum, row) => sum + row.weight * _statusPoints(row.status), 0);
+  const scoredWeight = scored.reduce((sum, row) => sum + row.weight, 0);
+  const unknownWeight = unknowns.reduce((sum, row) => sum + row.weight, 0);
+  const totalWeight = scoredWeight + unknownWeight;
+  if (totalWeight <= 0) {
+    return true;
+  }
+  const optimisticPercent = Math.round(((scoredEarned + unknownWeight) / totalWeight) * 100);
+  const pessimisticPercent = Math.round((scoredEarned / totalWeight) * 100);
+  const optimistic = _verdictFromPercent(optimisticPercent, defs, results, []);
+  const pessimistic = _verdictFromPercent(pessimisticPercent, defs, results, []);
+  return optimistic !== pessimistic || optimistic !== baseVerdict || pessimistic !== baseVerdict;
 }
 
 function _verdictFromPercent(
@@ -229,19 +285,25 @@ function _evaluateRequirement(
     }
   } else if (req.op === "in" || req.op === "not_in") {
     const allowed = _normalizeCategoryList(req.value);
-    const leading = readCategoryCodeForEvidence(resolved, req.evidence, "primary");
-    const secondary = readCategoryCodeForEvidence(resolved, req.evidence, "secondary");
-    if (!leading && !secondary) {
+    const leadingCodes = readCategoryCodesForEvidence(resolved, req.evidence, "primary");
+    const secondaryCodes = readCategoryCodesForEvidence(resolved, req.evidence, "secondary");
+    if (leadingCodes.length === 0 && secondaryCodes.length === 0) {
       return {
         ...base,
         status: "unknown",
         comment: "Категория не определена",
       };
     }
-    const title = (code: string | null): string =>
-      code ? (toBlankCategoryTitle(req.evidence, code) ?? code) : "—";
-    const leadingMatch = leading ? _categoryInList(req.evidence, leading, allowed) : false;
-    const secondaryMatch = secondary ? _categoryInList(req.evidence, secondary, allowed) : false;
+    const titleList = (codes: ReadonlyArray<string>): string =>
+      codes.length > 0
+        ? codes.map((code) => toReportCategoryTitle(req.evidence, code)).join(", ")
+        : "—";
+    const leadingMatch = leadingCodes.some((code) =>
+      _categoryInList(req.evidence, code, allowed)
+    );
+    const secondaryMatch = secondaryCodes.some((code) =>
+      _categoryInList(req.evidence, code, allowed)
+    );
     if (req.op === "in") {
       if (leadingMatch) {
         status = "met";
@@ -250,7 +312,7 @@ function _evaluateRequirement(
       } else {
         status = "not_met";
       }
-      comment = `норма: ${allowed.join(", ")}; ведущий: ${title(leading)}; второй: ${title(secondary)}`;
+      comment = `норма: ${allowed.map((code) => toReportCategoryTitle(req.evidence, code)).join(", ")}; ведущие: ${titleList(leadingCodes)}; вторые: ${titleList(secondaryCodes)}`;
     } else {
       if (leadingMatch) {
         status = "not_met";
@@ -259,7 +321,7 @@ function _evaluateRequirement(
       } else {
         status = "met";
       }
-      comment = `недопустимо: ${allowed.join(", ")}; ведущий: ${title(leading)}; второй: ${title(secondary)}`;
+      comment = `недопустимо: ${allowed.map((code) => toReportCategoryTitle(req.evidence, code)).join(", ")}; ведущие: ${titleList(leadingCodes)}; вторые: ${titleList(secondaryCodes)}`;
     }
   } else if (req.op === "eq") {
     const expected = String(req.value).toLowerCase();

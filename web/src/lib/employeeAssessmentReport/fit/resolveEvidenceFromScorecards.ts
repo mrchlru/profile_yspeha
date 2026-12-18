@@ -58,22 +58,56 @@ export function readCategoryCodeForEvidence(
   evidenceId: string,
   rank: "primary" | "secondary"
 ): string | null {
+  const codes = readCategoryCodesForEvidence(resolved, evidenceId, rank);
+  return codes[0] ?? null;
+}
+
+/**
+ * Все коды выбранного ранга (ничьи: несколько ведущих / несколько вторых).
+ */
+export function readCategoryCodesForEvidence(
+  resolved: ResolvedEvidence,
+  evidenceId: string,
+  rank: "primary" | "secondary"
+): string[] {
   const category = resolved.category;
   if (!category) {
-    return null;
+    return [];
   }
   if (evidenceId.startsWith("gerchikov.")) {
-    const key = rank === "primary" ? "primary" : "secondary";
-    const raw = category[key];
-    return raw === null || raw === undefined ? null : String(raw).trim();
+    if (rank === "primary") {
+      const list = category.primaries;
+      if (Array.isArray(list) && list.length > 0) {
+        return list.map((row) => String(row).trim()).filter(Boolean);
+      }
+      const raw = category.primary;
+      return raw === null || raw === undefined ? [] : [String(raw).trim()].filter(Boolean);
+    }
+    const list = category.secondaries;
+    if (Array.isArray(list) && list.length > 0) {
+      return list.map((row) => String(row).trim()).filter(Boolean);
+    }
+    const raw = category.secondary;
+    return raw === null || raw === undefined ? [] : [String(raw).trim()].filter(Boolean);
   }
   if (evidenceId === "thomas.dominant") {
-    const raw = category.dominant;
-    return raw === null || raw === undefined ? null : String(raw).trim();
+    if (rank === "primary") {
+      const list = category.dominants;
+      if (Array.isArray(list) && list.length > 0) {
+        return list.map((row) => String(row).trim()).filter(Boolean);
+      }
+      const raw = category.dominant;
+      return raw === null || raw === undefined ? [] : [String(raw).trim()].filter(Boolean);
+    }
+    const list = category.secondaries;
+    if (Array.isArray(list) && list.length > 0) {
+      return list.map((row) => String(row).trim()).filter(Boolean);
+    }
+    return [];
   }
   if (evidenceId === "keirsey.type") {
     const raw = category.type ?? category.keirsey_type ?? category.code;
-    return raw === null || raw === undefined ? null : String(raw).trim();
+    return raw === null || raw === undefined ? [] : [String(raw).trim()].filter(Boolean);
   }
-  return null;
+  return [];
 }

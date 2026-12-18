@@ -780,7 +780,12 @@ export type ThomasKilmannScores = {
   counts: Record<ThomasKilmannStyle, number>;
   answered: number;
   totalPairs: number;
+  /** Первая из ведущих (совместимость); при ничьей — любая из `dominants`. */
   dominant: ThomasKilmannStyle | null;
+  /** Все стратегии с максимальным баллом. */
+  dominants: ReadonlyArray<ThomasKilmannStyle>;
+  /** Стратегии со вторым максимумом; не пересекаются с ведущими. */
+  secondaries: ReadonlyArray<ThomasKilmannStyle>;
   formulaA: number | null;
   formulaB: number | null;
   conflictAdvantage: "self" | "opponent" | "equal" | null;
@@ -820,7 +825,7 @@ export function computeThomasKilmannScores(
       }
     }
   }
-  const dominant = _dominantThomasKilmannStyle(counts);
+  const { dominants, secondaries } = _thomasKilmannLeaders(counts);
   const formula =
     answered === THOMAS_KILMANN_TOTAL_PAIRS
       ? _thomasKilmannConflictFormulas(counts)
@@ -829,7 +834,9 @@ export function computeThomasKilmannScores(
     counts,
     answered,
     totalPairs: THOMAS_KILMANN_TOTAL_PAIRS,
-    dominant,
+    dominant: dominants[0] ?? null,
+    dominants,
+    secondaries,
     ...formula,
   };
 }
@@ -1676,18 +1683,29 @@ function _sumItems(values: Record<number, number>, items: ReadonlyArray<number>)
   return sum;
 }
 
-function _dominantThomasKilmannStyle(
-  counts: Record<ThomasKilmannStyle, number>
-): ThomasKilmannStyle | null {
-  let best: ThomasKilmannStyle | null = null;
-  let bestN = -1;
-  for (const k of Object.keys(counts) as ThomasKilmannStyle[]) {
-    if (counts[k] > bestN) {
-      bestN = counts[k];
-      best = k;
-    }
+/**
+ * Ведущие = все с максимальным баллом; вторые = следующий максимум без пересечения.
+ */
+function _thomasKilmannLeaders(counts: Record<ThomasKilmannStyle, number>): {
+  dominants: ThomasKilmannStyle[];
+  secondaries: ThomasKilmannStyle[];
+} {
+  const ranked = THOMAS_KILMANN_STYLES.map((style) => ({
+    style,
+    count: counts[style],
+  })).filter((row) => row.count > 0);
+  if (ranked.length === 0) {
+    return { dominants: [], secondaries: [] };
   }
-  return bestN > 0 ? best : null;
+  const max = Math.max(...ranked.map((row) => row.count));
+  const dominants = ranked.filter((row) => row.count === max).map((row) => row.style);
+  const rest = ranked.filter((row) => row.count < max);
+  if (rest.length === 0) {
+    return { dominants, secondaries: [] };
+  }
+  const secondMax = Math.max(...rest.map((row) => row.count));
+  const secondaries = rest.filter((row) => row.count === secondMax).map((row) => row.style);
+  return { dominants, secondaries };
 }
 
 function _thomasKilmannConflictFormulas(counts: Record<ThomasKilmannStyle, number>): {

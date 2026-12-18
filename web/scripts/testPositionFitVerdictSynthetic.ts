@@ -151,4 +151,35 @@ const failFallback = buildPositionFitReportFallback(failContext);
 assert.ok(failFallback.flaws.length >= 1);
 assert.match(failFallback.verdict_note, /не подходит/i);
 
+/** Обязательное провалено + много unknown — всё равно окончательный «не подходит». */
+const mixedProfile: PositionProfileV1 = {
+  ...baseProfile,
+  requirements: [
+    {
+      ...baseProfile.requirements[0],
+      op: "level_gte",
+      value: "very_high",
+      weight: 3,
+    },
+    baseProfile.requirements[1],
+    {
+      id: "r_adapt",
+      label: "Гибкость",
+      evidence: "adapt.flex",
+      op: "level_gte",
+      value: "medium",
+      type: "desired",
+      weight: 5,
+    },
+  ],
+};
+const mixedFit = computePositionFitScore({
+  profile: mixedProfile,
+  scorecards: failCards,
+  rule_flags: [],
+});
+assert.equal(mixedFit.verdict, "does_not_fit");
+assert.equal(mixedFit.final, true);
+assert.ok(mixedFit.unknown_weight_share > 0.3);
+
 console.log("testPositionFitVerdictSynthetic: OK");

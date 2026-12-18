@@ -3,14 +3,8 @@ import { PDFDocument, type PDFFont, type PDFPage, rgb } from "pdf-lib";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import {
-  positionFitAppendixScaleLabel,
-  type PositionFitReportDocument,
-} from "@/lib/employeeAssessmentReport/fit/assemblePositionFitReportDocument";
-import {
-  buildPositionFitRequirementsChartSvg,
-  rasterizePositionFitChartPng,
-} from "@/lib/employeeAssessmentReport/fit/positionFitRequirementsChart";
+import type { PositionFitReportDocument } from "@/lib/employeeAssessmentReport/fit/assemblePositionFitReportDocument";
+import { rasterizePositionFitChartPng } from "@/lib/employeeAssessmentReport/fit/positionFitRequirementsChart";
 import { positionFitVerdictColorHex } from "@/lib/employeeAssessmentReport/fit/positionFitVerdictLabels";
 import { embedCyrillicFont, resolveReportFontsDir } from "@/lib/report/figmaReportPdfShell";
 
@@ -71,9 +65,17 @@ export async function generatePositionFitReportPdfBuffer(
     }
   }
   writer.section("2. Профиль должности");
-  for (const row of doc.dutyMatrix) {
-    writer.text(`• ${row.duties} → ${row.needs} → ${row.requirement}`);
+  writer.text("Направления работы по должностной инструкции:", 10, true);
+  for (const row of doc.dutyDirections) {
+    writer.text(`${String(row.index)}. ${row.title}: ${row.items.join("; ")}`);
   }
+  writer.text(
+    `Состав требований: ${String(doc.requirementGroups.must.length)} обязательных, ` +
+      `${String(doc.requirementGroups.desired.length)} желательных` +
+      (doc.requirementGroups.reference.length > 0
+        ? ` и ${String(doc.requirementGroups.reference.length)} справочных.`
+        : ".")
+  );
   if (doc.stopFactorCatalog.length > 0) {
     writer.text("Стоп-факторы профиля:");
     for (const label of doc.stopFactorCatalog) {
@@ -82,17 +84,14 @@ export async function generatePositionFitReportPdfBuffer(
     }
   }
   writer.section("3. Соответствие требованиям");
-  if (doc.chartRows.length > 0) {
-    const svg = buildPositionFitRequirementsChartSvg(doc.chartRows);
-    const png = await rasterizePositionFitChartPng(svg);
+  {
+    const png = await rasterizePositionFitChartPng(doc.statusCountersSvg);
     const image = await pdf.embedPng(png);
     writer.image(image, CONTENT_W);
   }
-  for (const row of doc.requirementTableRows) {
-    writer.text(
-      `• ${row.label} · ${row.type} · вес ${String(row.weight)} · норма: ${row.norm} · ${row.result} — ${row.status}`
-    );
-  }
+  _writeRequirementGroup(writer, "Обязательные", doc.requirementGroups.must);
+  _writeRequirementGroup(writer, "Желательные", doc.requirementGroups.desired);
+  _writeRequirementGroup(writer, "Справочно", doc.requirementGroups.reference);
   writer.section("4. Недостатки");
   for (const flaw of doc.ai.flaws) {
     writer.text(flaw.title, 11, true);
@@ -115,26 +114,37 @@ export async function generatePositionFitReportPdfBuffer(
   writer.text(`Не работает: ${doc.ai.motivation.not_works}`);
   writer.text(`Обязательно: ${doc.ai.motivation.must}`);
   writer.section("7. Недостающие данные");
-  writer.text("Что не оценено / Зачем по ДИ / Что дать пройти", 10, true);
-  for (const row of doc.ai.missing) {
-    writer.text(`• ${row.requirement_id} | ${row.why} | ${row.what_to_pass}`);
+  writer.text("Что не оценено / Норма / Что дать пройти", 10, true);
+  for (const row of doc.missingTableRows) {
+    writer.text(`• ${row.quality} | ${row.norm} | ${row.whatToPass}`);
   }
-  if (doc.ai.missing.length === 0) {
+  if (doc.missingTableRows.length === 0) {
     writer.text("Нет незакрытых требований без данных.");
   }
   writer.section("8. Как рассчитан результат");
   writer.text(doc.calculationText);
   writer.section("Приложение");
-  for (const card of doc.scorecards) {
-    for (const scale of card.scales) {
-      writer.text(
-        `${positionFitAppendixScaleLabel(scale.evidence_id, scale.name)}: ${String(scale.raw)} · ${scale.level_label}`
-      );
-    }
+  writer.text("Показатели выгорания и рисков — в разделе 5, здесь не повторяются.");
+  for (const row of doc.appendixRows) {
+    writer.text(`${row.label}: ${row.value} · ${row.levelLabel}`);
   }
   writer.footer(`${doc.header.personDisplayName} · ${doc.header.positionTitle}`);
 
   return Buffer.from(await pdf.save());
+}
+
+function _writeRequirementGroup(
+  writer: FitPdfWriter,
+  title: string,
+  rows: PositionFitReportDocument["requirementTableRows"]
+): void {
+  if (rows.length === 0) {
+    return;
+  }
+  writer.text(title, 10, true);
+  for (const row of rows) {
+    writer.text(`• ${row.label} · норма: ${row.norm} · ${row.result} — ${row.status}`);
+  }
 }
 
 class FitPdfWriter {

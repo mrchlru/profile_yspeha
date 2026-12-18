@@ -1,12 +1,12 @@
 import { getEmployeeFolderSummaryByKey } from "@/lib/admin/buildEmployeeFolders";
-import { formatAdminDateTimeShort } from "@/lib/datetime/adminDateFormat";
+import { formatReportDateTimeNumeric } from "@/lib/datetime/adminDateFormat";
 import { buildFolderAssessmentAnalysis } from "@/lib/employeeAssessmentReport/buildFolderAssessmentAnalysis";
 import { buildPositionFitReportFallback } from "@/lib/employeeAssessmentReport/fit/buildPositionFitReportFallback";
 import { buildPositionReportContext } from "@/lib/employeeAssessmentReport/fit/buildPositionReportContext";
 import { getPositionFitReportDetail } from "@/lib/employeeAssessmentReport/fit/positionFitReportRepository";
 import type { PositionReportAiPayload } from "@/lib/employeeAssessmentReport/fit/positionReportAiSchema";
 import {
-  buildPositionFitChartRows,
+  buildPositionFitStatusCountersSvg,
   type PositionFitChartRow,
 } from "@/lib/employeeAssessmentReport/fit/positionFitRequirementsChart";
 import {
@@ -16,26 +16,40 @@ import {
 import {
   buildPositionFitCalculationText,
   buildPositionFitCoverageLine,
-  buildPositionFitDutyMatrix,
+  buildPositionFitDutyDirections,
+  buildPositionFitStatusCounters,
   buildPositionFitStopFactorLines,
-  type PositionFitDutyMatrixRow,
+  type PositionFitDutyDirectionRow,
+  type PositionFitStatusCounters,
 } from "@/lib/employeeAssessmentReport/fit/buildPositionFitReportSections";
 import { positionFitVerdictLabelRu } from "@/lib/employeeAssessmentReport/fit/positionFitVerdictLabels";
 import type { PositionFitScoreResult } from "@/lib/employeeAssessmentReport/positionProfiles/positionProfileTypes";
 import { qualityReportLabel } from "@/lib/employeeAssessmentReport/qualityDictionary";
 import type { ScoreCard } from "@/lib/employeeAssessmentReport/types/scoreCardTypes";
-import { positionProfileV2ToV1 } from "@/lib/positionProfiles/positionProfileV2ToV1";
 import { getPositionProfileVersionRecord } from "@/lib/positionProfiles/positionProfileRepository";
 
 export type PositionFitRequirementTableRow = {
   id: string;
   label: string;
   type: string;
+  typeCode: "must" | "desired" | "reference";
   weight: number;
   norm: string;
   result: string;
   status: string;
   statusCode: string;
+};
+
+export type PositionFitMissingTableRow = {
+  quality: string;
+  norm: string;
+  whatToPass: string;
+};
+
+export type PositionFitAppendixRow = {
+  label: string;
+  value: string;
+  levelLabel: string;
 };
 
 export type PositionFitReportDocument = {
@@ -51,15 +65,39 @@ export type PositionFitReportDocument = {
   ai: PositionReportAiPayload;
   verdictLabel: string;
   scorecards: ReadonlyArray<ScoreCard>;
+  /** @deprecated График уровней заменён полосой счётчиков. */
   chartRows: ReadonlyArray<PositionFitChartRow>;
+  statusCounters: PositionFitStatusCounters;
+  statusCountersSvg: string;
   requirementTableRows: ReadonlyArray<PositionFitRequirementTableRow>;
+  requirementGroups: {
+    must: ReadonlyArray<PositionFitRequirementTableRow>;
+    desired: ReadonlyArray<PositionFitRequirementTableRow>;
+    reference: ReadonlyArray<PositionFitRequirementTableRow>;
+  };
   coverageLine: string;
   calculationText: string;
-  dutyMatrix: ReadonlyArray<PositionFitDutyMatrixRow>;
+  dutyDirections: ReadonlyArray<PositionFitDutyDirectionRow>;
   stopFactorCatalog: ReadonlyArray<string>;
   triggeredStopFactorLabels: ReadonlyArray<string>;
   burnoutRows: ReadonlyArray<PositionFitBurnoutRow>;
+  missingTableRows: ReadonlyArray<PositionFitMissingTableRow>;
+  appendixRows: ReadonlyArray<PositionFitAppendixRow>;
 };
+
+const APPENDIX_SKIP_EVIDENCE = new Set([
+  "rukavishnikov.PI",
+  "rukavishnikov.LO",
+  "rukavishnikov.PM",
+  "rukavishnikov.IPV",
+  "rukavishnikov.IZR",
+  "maslach.EE",
+  "maslach.DP",
+  "maslach.PA",
+  "stress.resilience",
+  "sect.max",
+  "risk.propensity",
+]);
 
 /**
  * Собирает единый JSON отчёта для экрана, PDF и Word (ТЗ этап 6).
@@ -82,22 +120,18 @@ export async function loadPositionFitReportDocument(
     version: versionRow.version,
     title: versionRow.title,
   };
+  const scorecards = analysis?.current ?? [];
   const context = buildPositionReportContext({
     profile: profileV2,
     fit: detail.fit_score,
-    scorecards: analysis?.current ?? [],
-  });
-  const ai = detail.report_json ?? buildPositionFitReportFallback(context);
-  const scorecards = analysis?.current ?? [];
-  const profileV1 = positionProfileV2ToV1(profileV2);
-  const chartRows = buildPositionFitChartRows({
-    profileRequirements: profileV1.requirements,
-    fitRequirements: detail.fit_score.requirements,
     scorecards,
   });
-
+  const ai = detail.report_json ?? buildPositionFitReportFallback(context);
+  const statusCounters = buildPositionFitStatusCounters(detail.fit_score);
+  const requirementTableRows = _buildRequirementTableRows(context, detail.fit_score, profileV2);
+  const burnoutRows = buildPositionFitBurnoutRows(scorecards);
   const testedAtLabel = folder?.lastActivityAt
-    ? formatAdminDateTimeShort(folder.lastActivityAt)
+    ? formatReportDateTimeNumeric(folder.lastActivityAt)
     : null;
 
   return {
@@ -105,39 +139,41 @@ export async function loadPositionFitReportDocument(
       personDisplayName: folder?.displayName ?? "Кандидат",
       positionTitle: detail.positionTitle,
       positionVersion: detail.positionVersion,
-      sourceBasis: detail.sourceFileName
-        ? `Должностная инструкция: ${detail.sourceFileName}`
-        : "Должностная инструкция из профиля должности",
+      sourceBasis: _sourceBasisLabel({
+        positionTitle: detail.positionTitle,
+        sourceFileName: detail.sourceFileName,
+        version: detail.positionVersion,
+      }),
       testedAtLabel,
-      reportDateLabel: formatAdminDateTimeShort(detail.createdAt),
+      reportDateLabel: formatReportDateTimeNumeric(detail.createdAt),
     },
     fit: detail.fit_score,
     ai,
     verdictLabel: positionFitVerdictLabelRu(detail.fit_score.verdict),
     scorecards,
-    chartRows,
-    requirementTableRows: context.requirements.map((row) => {
-      const fitRow = detail.fit_score.requirements.find((item) => item.requirement_id === row.id);
-      return {
-        id: row.id,
-        label: row.quality,
-        type: row.type === "must" ? "обязательное" : "желательное",
-        weight: row.weight,
-        norm: row.norm,
-        result: row.result,
-        status: row.status,
-        statusCode: fitRow?.status ?? "unknown",
-      };
-    }),
-    coverageLine: buildPositionFitCoverageLine(detail.fit_score),
+    chartRows: [],
+    statusCounters,
+    statusCountersSvg: buildPositionFitStatusCountersSvg(statusCounters),
+    requirementTableRows,
+    requirementGroups: {
+      must: requirementTableRows.filter((row) => row.typeCode === "must"),
+      desired: requirementTableRows.filter((row) => row.typeCode === "desired"),
+      reference: requirementTableRows.filter((row) => row.typeCode === "reference"),
+    },
+    coverageLine: buildPositionFitCoverageLine(
+      detail.fit_score,
+      profileV2.stop_factors?.length ?? 0
+    ),
     calculationText: buildPositionFitCalculationText(detail.fit_score),
-    dutyMatrix: buildPositionFitDutyMatrix(profileV2),
+    dutyDirections: buildPositionFitDutyDirections(profileV2),
     stopFactorCatalog: buildPositionFitStopFactorLines(profileV2),
     triggeredStopFactorLabels: detail.fit_score.stop_factors_triggered.map(
       (id) =>
         profileV2.stop_factors?.find((row) => row.id === id)?.label ?? id
     ),
-    burnoutRows: buildPositionFitBurnoutRows(scorecards),
+    burnoutRows,
+    missingTableRows: _buildMissingTableRows(ai, context),
+    appendixRows: _buildAppendixRows(scorecards, burnoutRows),
   };
 }
 
@@ -161,4 +197,115 @@ export function buildPositionFitExportFileName(input: {
   const safePosition = input.positionTitle.replace(/[^\p{L}\d _-]+/gu, "").trim() || "должность";
   const base = `${safePerson}_соответствие_${safePosition}_${dd}.${mm}.${yyyy}`;
   return `${base}.${input.extension}`;
+}
+
+function _sourceBasisLabel(input: {
+  positionTitle: string;
+  sourceFileName: string | null;
+  version: number;
+}): string {
+  const title = input.positionTitle.trim() || "должность";
+  if (input.sourceFileName) {
+    return `Профиль должности «${title}» (бланк Excel), версия ${String(input.version)}`;
+  }
+  return `Профиль должности «${title}», версия ${String(input.version)}`;
+}
+
+function _buildRequirementTableRows(
+  context: ReturnType<typeof buildPositionReportContext>,
+  fit: PositionFitScoreResult,
+  profileV2: { requirements: ReadonlyArray<{ id: string; type?: string }> }
+): PositionFitRequirementTableRow[] {
+  const typeById = new Map(profileV2.requirements.map((row) => [row.id, row.type ?? "desired"]));
+  const fitById = new Map(fit.requirements.map((row) => [row.requirement_id, row]));
+  const rows: PositionFitRequirementTableRow[] = context.requirements.map((row) => {
+    const fitRow = fitById.get(row.id);
+    const typeCode =
+      fitRow?.reference_only
+        ? "reference"
+        : typeById.get(row.id) === "must"
+          ? "must"
+          : "desired";
+    return {
+      id: row.id,
+      label: row.quality,
+      type:
+        typeCode === "must"
+          ? "обязательное"
+          : typeCode === "reference"
+            ? "справочно"
+            : "желательное",
+      typeCode,
+      weight: row.weight,
+      norm: row.norm,
+      result: row.result,
+      status: row.status,
+      statusCode: fitRow?.status ?? "unknown",
+    };
+  });
+  for (const fitRow of fit.requirements) {
+    if (!fitRow.reference_only) {
+      continue;
+    }
+    if (rows.some((row) => row.id === fitRow.requirement_id)) {
+      continue;
+    }
+    rows.push({
+      id: fitRow.requirement_id,
+      label: fitRow.label,
+      type: "справочно",
+      typeCode: "reference",
+      weight: fitRow.weight,
+      norm: "—",
+      result: fitRow.comment,
+      status: "справочно",
+      statusCode: fitRow.status,
+    });
+  }
+  return rows;
+}
+
+function _buildMissingTableRows(
+  ai: PositionReportAiPayload,
+  context: ReturnType<typeof buildPositionReportContext>
+): PositionFitMissingTableRow[] {
+  const byId = new Map(context.missing.map((row) => [row.requirement_id, row]));
+  const reqById = new Map(context.requirements.map((row) => [row.id, row]));
+  return ai.missing.map((row) => {
+    const hint = byId.get(row.requirement_id);
+    const req = reqById.get(row.requirement_id);
+    return {
+      quality: hint?.quality ?? req?.quality ?? row.requirement_id,
+      norm: req?.norm ?? hint?.recommendation ?? "—",
+      whatToPass: row.what_to_pass,
+    };
+  });
+}
+
+function _buildAppendixRows(
+  scorecards: ReadonlyArray<ScoreCard>,
+  burnoutRows: ReadonlyArray<PositionFitBurnoutRow>
+): PositionFitAppendixRow[] {
+  const burnoutLabels = new Set(burnoutRows.map((row) => row.label.toLowerCase()));
+  const rows: PositionFitAppendixRow[] = [];
+  const seen = new Set<string>();
+  for (const card of scorecards) {
+    for (const scale of card.scales) {
+      if (APPENDIX_SKIP_EVIDENCE.has(scale.evidence_id)) {
+        continue;
+      }
+      const label = positionFitAppendixScaleLabel(scale.evidence_id, scale.name);
+      const key = label.toLowerCase();
+      if (burnoutLabels.has(key) || seen.has(key)) {
+        continue;
+      }
+      seen.add(key);
+      rows.push({
+        label,
+        value: String(scale.raw),
+        levelLabel: scale.level_label,
+      });
+    }
+  }
+  return rows;
 }

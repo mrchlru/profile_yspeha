@@ -388,6 +388,17 @@ function _buildGerchikovCard(input: BuildMethodScoreCardsInput): ScoreCard | nul
     return null;
   }
   const dominant = gerchikovDominantTypes(profile);
+  const ordered: Array<"ST" | "IN" | "PR" | "PA" | "HO"> = ["ST", "IN", "PR", "PA", "HO"];
+  const ranks = ordered
+    .map((type) => profile.ranks[type])
+    .filter((rank): rank is number => rank !== undefined);
+  const minRank = ranks.length > 0 ? Math.min(...ranks) : null;
+  const leading =
+    minRank === null ? [] : ordered.filter((type) => profile.ranks[type] === minRank);
+  const secondaries =
+    minRank === null
+      ? []
+      : ordered.filter((type) => profile.ranks[type] === minRank + 1);
   return {
     method_id: "gerchikov_motivation",
     method_name: "Герчиков (мотивация)",
@@ -398,8 +409,10 @@ function _buildGerchikovCard(input: BuildMethodScoreCardsInput): ScoreCard | nul
     expected: 16,
     scales: [],
     category: {
-      primary: dominant[0] ?? null,
-      secondary: dominant[1] ?? null,
+      primary: leading[0] ?? dominant[0] ?? null,
+      secondary: secondaries[0] ?? null,
+      primaries: leading,
+      secondaries,
       counts: profile.counts,
     },
     quality_flags: [],
@@ -490,10 +503,10 @@ function _buildThomasCard(input: BuildMethodScoreCardsInput): ScoreCard | null {
     Object.entries(scores.counts) as Array<[string, number]>
   ).map(([style, count]) => ({
     scale_id: style,
-    name: `Томас–Килманн: ${style}`,
+    name: _thomasStyleReportName(style),
     raw: count,
     level: count >= 8 ? "high" : count >= 5 ? "medium" : "low",
-    level_label: `${count} пар`,
+    level_label: _thomasPairsLabel(count),
     norm_band: "5–7 оптимум",
     direction: "neutral",
     evidence_id: `thomas.${style}`,
@@ -510,10 +523,36 @@ function _buildThomasCard(input: BuildMethodScoreCardsInput): ScoreCard | null {
     scales,
     category: {
       dominant: scores.dominant,
+      dominants: scores.dominants,
+      secondaries: scores.secondaries,
       counts: scores.counts,
     },
     quality_flags: [],
   };
+}
+
+function _thomasStyleReportName(style: string): string {
+  const labels: Record<string, string> = {
+    competing: "Соперничество",
+    collaborating: "Сотрудничество",
+    compromising: "Компромисс",
+    avoiding: "Избегание",
+    accommodating: "Уступчивость",
+  };
+  return labels[style] ?? style;
+}
+
+/** Склонение «N пар(а/ы)» для Томаса (4 → «4 пары», не «4 пар»). */
+function _thomasPairsLabel(count: number): string {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 === 1 && mod100 !== 11) {
+    return `${String(count)} пара`;
+  }
+  if (mod10 >= 2 && mod10 <= 4 && !(mod100 >= 12 && mod100 <= 14)) {
+    return `${String(count)} пары`;
+  }
+  return `${String(count)} пар`;
 }
 
 function _buildTypeACard(input: BuildMethodScoreCardsInput): ScoreCard | null {

@@ -6,6 +6,7 @@ import type {
 import type { ScoreCard } from "@/lib/employeeAssessmentReport/types/scoreCardTypes";
 import { isPositionFitReferenceOnlyEvidence } from "@/lib/employeeAssessmentReport/fit/positionFitReferenceOnlyEvidence";
 import { qualityReportLabel } from "@/lib/employeeAssessmentReport/qualityDictionary";
+import { toReportCategoryTitle } from "@/lib/positionProfiles/positionCategoryCodes";
 
 export type PositionReportContext = {
   position: {
@@ -84,10 +85,11 @@ export function buildPositionReportContext(input: {
     .filter((row) => !row.reference_only && !row.evidence.some((id) => isPositionFitReferenceOnlyEvidence(id)))
     .map((row) => {
     const def = requirementById.get(row.requirement_id);
+    const typeCode = def?.type ?? "desired";
     return {
       id: row.requirement_id,
-      quality: row.label,
-      type: def?.type ?? "desired",
+      quality: qualityReportLabel(def?.evidence ?? "", row.label),
+      type: typeCode === "must" ? "обязательное" : "желательное",
       weight: row.weight,
       norm: _formatNorm(def),
       result: row.comment,
@@ -121,10 +123,11 @@ export function buildPositionReportContext(input: {
     .filter((row) => row.status === "unknown")
     .map((row) => {
       const def = requirementById.get(row.requirement_id);
+      const typeCode = def?.type ?? "desired";
       return {
         requirement_id: row.requirement_id,
-        quality: row.label,
-        type: def?.type ?? "desired",
+        quality: qualityReportLabel(def?.evidence ?? "", row.label),
+        type: typeCode === "must" ? "обязательное" : "желательное",
         recommendation: def?.recommendation ?? null,
       };
     });
@@ -138,8 +141,12 @@ export function buildPositionReportContext(input: {
     motivationFit === undefined
       ? null
       : {
-          leading: motivationFit.leading,
-          second: motivationFit.secondary,
+          leading: motivationFit.leading
+            ? toReportCategoryTitle("gerchikov.primary", motivationFit.leading)
+            : null,
+          second: motivationFit.secondary
+            ? toReportCategoryTitle("gerchikov.primary", motivationFit.secondary)
+            : null,
           fit: motivationFit.leading_bucket,
         };
 
@@ -181,7 +188,10 @@ function _formatNorm(def: PositionRequirementV2 | undefined): string {
     return `не выше уровня «${def.value}»`;
   }
   if ((def.op === "in" || def.op === "not_in") && Array.isArray(def.value)) {
-    return def.value.join(", ");
+    const evidence = def.evidence ?? "";
+    return def.value
+      .map((part) => toReportCategoryTitle(evidence, String(part)))
+      .join(", ");
   }
   return String(def.value ?? "—");
 }
