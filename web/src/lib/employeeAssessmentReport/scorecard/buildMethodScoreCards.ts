@@ -3,6 +3,7 @@ import { getAuditStepByIndex } from "@/lib/audit/auditSteps";
 import {
   computeGerchikovProfile,
   computeGoalPursuitScores,
+  computeKeirseyScores,
   computeKosScores,
   computeRotterScores,
   computeRoweStyleScores,
@@ -121,6 +122,10 @@ export function buildMethodScoreCardsForSession(
   const thomas = _buildThomasCard(input);
   if (thomas) {
     cards.push(thomas);
+  }
+  const keirsey = _buildKeirseyCard(input);
+  if (keirsey) {
+    cards.push(keirsey);
   }
   const typeA = _buildTypeACard(input);
   if (typeA) {
@@ -487,6 +492,33 @@ function _buildRotterCard(input: BuildMethodScoreCardsInput): ScoreCard | null {
       incomplete: !complete,
       sameAnswerPattern: detectSameAnswerPattern(stepAnswers, 6),
     }),
+  };
+}
+
+function _buildKeirseyCard(input: BuildMethodScoreCardsInput): ScoreCard | null {
+  const step = getAuditStepByIndex(18);
+  if (!step || !input.auditAnswers) {
+    return null;
+  }
+  const scores = computeKeirseyScores(input.auditAnswers[step.stepIndex]);
+  if (scores.pairsAnswered === 0 || !scores.typeCode) {
+    return null;
+  }
+  return {
+    method_id: "keirsey_temperament",
+    method_name: "Кейрси (психотип)",
+    session_id: input.sessionId,
+    completed_at: input.completedAt,
+    status: scores.pairsAnswered >= scores.pairsTotal ? "ok" : "incomplete",
+    answered: scores.pairsAnswered,
+    expected: scores.pairsTotal,
+    scales: [],
+    category: {
+      type: scores.typeCode,
+      keirsey_type: scores.typeCode,
+      code: scores.typeCode,
+    },
+    quality_flags: [],
   };
 }
 

@@ -18,7 +18,6 @@ import { extractStep4DataFromProfAnswers } from "@/lib/profSbEducation/buildProf
 import { resolveProfSbEducationFolderKey } from "@/lib/profSbEducation/reconcileProfSbEducationFolderLinks";
 import { computeProfSbScoreFromStep4 } from "@/lib/profSb/computeProfSbScoreFromStep4";
 import { buildStep4AiSummary } from "@/lib/step4/step4Labels";
-import type { Step4Data } from "@/lib/step4/step4Types";
 import { prisma } from "@/lib/prisma";
 import { profSbEducationSubmitBodySchema } from "@/lib/validation/profSbEducationSubmitSchema";
 
@@ -90,10 +89,9 @@ export async function POST(
   const profReport = buildProfSbEducationReportFromAnswers(payload.answers);
   const step4ForScore = extractStep4DataFromProfAnswers(payload.answers);
   const consentAt = new Date(payload.consentRecordedAt);
-  const profSbScore =
-    step4ForScore !== undefined
-      ? computeProfSbScoreFromStep4(step4ForScore as Step4Data, consentAt)
-      : null;
+  const profSbScore = step4ForScore
+    ? computeProfSbScoreFromStep4(step4ForScore, consentAt)
+    : null;
 
   const dbStarted = Date.now();
   try {

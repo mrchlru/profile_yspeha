@@ -10,7 +10,6 @@ import { useProfSbEducationAccessReady } from "@/hooks/useProfSbEducationAccessG
 import { useProctorIntroReady, useProctorIntroRequired } from "@/hooks/useProctorIntro";
 import { useSyncAccessInviteFromValidate } from "@/hooks/useSyncAccessInviteFromValidate";
 import { buildAuditAssesseeKey } from "@/lib/audit/auditAssesseeKey";
-import { PROF_SB_EDUCATION_SECTIONS } from "@/lib/profSbEducation/profSbEducationTypes";
 import { requestProctorFullscreen } from "@/lib/proctor/requestProctorFullscreen";
 import {
   stepInputClass,
@@ -111,11 +110,6 @@ export function ProfSbEducationIntroPageClient(): React.ReactElement {
     <StepLayout>
       <div className="flex flex-1 items-center justify-center px-4 pb-10 pt-2">
         <div className={`w-full max-w-[860px] space-y-6 px-8 py-8 ${stepSurfaceCardClass}`}>
-          <p className={stepSecondaryTextClass}>
-            Две части одной анкеты — как в скрининге:{" "}
-            {PROF_SB_EDUCATION_SECTIONS.map((section) => section.title).join(" и ")}.
-          </p>
-
           {!isReturning ? (
             <>
               <div>
