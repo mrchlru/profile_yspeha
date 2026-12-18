@@ -26,6 +26,7 @@ import type {
   AuditReportManagerTrafficLight,
   AuditReportNarrativeSection,
 } from "@/lib/audit/report/auditReportTypes";
+import type { PositionFitMainReportBlock } from "@/lib/employeeAssessmentReport/fit/buildPositionFitMainReportBlock";
 import { AUDIT_PDF_H, AUDIT_PDF_W } from "@/lib/report/auditPdfLayout";
 import {
   AI_REPORT_DISCLAIMER,
@@ -71,6 +72,8 @@ export type AuditPdfInput = {
   fullName: string;
   sessionId: string;
   report: AuditReportJson;
+  /** Оценка пригодности к должности; нет блока — в отчёт не выводим. */
+  positionFit?: PositionFitMainReportBlock | null;
 };
 
 /**
@@ -162,6 +165,11 @@ class AuditFigmaPdfWriter {
       FIGMA_REPORT_TEXT_MUTED
     );
 
+    if (input.positionFit) {
+      this.addContinuationPage();
+      this.drawPositionFitBlock(input.positionFit, false);
+    }
+
     for (const section of narrativeSections) {
       this.startNarrativeSection(section);
     }
@@ -197,6 +205,9 @@ class AuditFigmaPdfWriter {
       FIGMA_REPORT_TEXT_MUTED
     );
     this.drawFlowGap(12);
+    if (input.positionFit) {
+      this.drawPositionFitBlock(input.positionFit, true);
+    }
     const maxPage = this.pageNum + MANAGER_REPORT_MAX_PAGES - 1;
     this.renderManagerBriefContent(input.report.managerBrief, maxPage);
   }
@@ -474,6 +485,55 @@ class AuditFigmaPdfWriter {
     this.pageNum += 1;
     applyFigmaPageBackgroundWithBrand(this.page, this.background, this.brand);
     this.cursorY = FIGMA_FLOW_TOP;
+  }
+
+  /**
+   * Блок «Соответствие должности»: процент, вердикт и требования профиля.
+   */
+  drawPositionFitBlock(block: PositionFitMainReportBlock, compact: boolean): void {
+    this.drawFlowGap(8);
+    this.drawFlowSectionHeader("СООТВЕТСТВИЕ ДОЛЖНОСТИ");
+    this.drawFlowParagraph(`Должность: ${block.positionTitle}`, 10, true);
+    this.drawFlowParagraph(
+      `Соответствие: ${block.percentLabel} · ${block.verdictLabel}`,
+      11,
+      true,
+      _hexToRgb(block.verdictHex)
+    );
+    if (!block.final) {
+      this.drawFlowParagraph("Вердикт не окончательный", 9, false, FIGMA_REPORT_TEXT_MUTED);
+    }
+    this.drawFlowParagraph(block.coverageLine, 9, false, FIGMA_REPORT_TEXT_MUTED);
+    if (block.failedMustLabels.length > 0) {
+      this.drawFlowParagraph(
+        `Не выполнены обязательные требования: ${block.failedMustLabels.join(", ")}`,
+        9,
+        false
+      );
+    }
+    if (block.triggeredStopFactorLabels.length > 0) {
+      this.drawFlowParagraph(
+        `Сработали стоп-факторы: ${block.triggeredStopFactorLabels.join(", ")}`,
+        9,
+        false
+      );
+    }
+    if (!compact && block.requirementRows.length > 0) {
+      this.drawFlowGap(6);
+      const colWidths = [
+        FIGMA_FLOW_TEXT_W * 0.38,
+        FIGMA_FLOW_TEXT_W * 0.4,
+        FIGMA_FLOW_TEXT_W * 0.22,
+      ];
+      this._beginTableStack();
+      this.drawMultiColTableRow(["Требование", "Результат", "Статус"], colWidths, true);
+      for (const row of block.requirementRows) {
+        this.drawMultiColTableRow([row.label, row.result, row.status], colWidths, false);
+      }
+      this._endTableStack(8);
+    } else {
+      this.drawFlowGap(8);
+    }
   }
 
   drawFlowSectionHeader(title: string): void {
@@ -1140,6 +1200,18 @@ function wrapLines(text: string, font: PDFFont, fontSize: number, maxWidth: numb
     }
   }
   return out;
+}
+
+function _hexToRgb(hex: string): ReturnType<typeof rgb> {
+  const clean = hex.replace("#", "");
+  if (clean.length !== 6) {
+    return FIGMA_REPORT_TEXT;
+  }
+  const value = Number.parseInt(clean, 16);
+  if (Number.isNaN(value)) {
+    return FIGMA_REPORT_TEXT;
+  }
+  return rgb(((value >> 16) & 255) / 255, ((value >> 8) & 255) / 255, (value & 255) / 255);
 }
 
 function _managerTrafficLightColor(light: AuditReportManagerTrafficLight): ReturnType<typeof rgb> {

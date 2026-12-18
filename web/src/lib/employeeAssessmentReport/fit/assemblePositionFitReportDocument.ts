@@ -3,6 +3,7 @@ import { formatReportDateTimeNumeric } from "@/lib/datetime/adminDateFormat";
 import { buildFolderAssessmentAnalysis } from "@/lib/employeeAssessmentReport/buildFolderAssessmentAnalysis";
 import { buildPositionFitReportFallback } from "@/lib/employeeAssessmentReport/fit/buildPositionFitReportFallback";
 import { buildPositionReportContext } from "@/lib/employeeAssessmentReport/fit/buildPositionReportContext";
+import { computePositionFitScore } from "@/lib/employeeAssessmentReport/fit/computePositionFitScore";
 import { getPositionFitReportDetail } from "@/lib/employeeAssessmentReport/fit/positionFitReportRepository";
 import type { PositionReportAiPayload } from "@/lib/employeeAssessmentReport/fit/positionReportAiSchema";
 import {
@@ -26,6 +27,7 @@ import { positionFitVerdictLabelRu } from "@/lib/employeeAssessmentReport/fit/po
 import type { PositionFitScoreResult } from "@/lib/employeeAssessmentReport/positionProfiles/positionProfileTypes";
 import { qualityReportLabel } from "@/lib/employeeAssessmentReport/qualityDictionary";
 import type { ScoreCard } from "@/lib/employeeAssessmentReport/types/scoreCardTypes";
+import { positionProfileV2ToV1 } from "@/lib/positionProfiles/positionProfileV2ToV1";
 import { getPositionProfileVersionRecord } from "@/lib/positionProfiles/positionProfileRepository";
 
 export type PositionFitRequirementTableRow = {
@@ -121,14 +123,21 @@ export async function loadPositionFitReportDocument(
     title: versionRow.title,
   };
   const scorecards = analysis?.current ?? [];
+  const fit = analysis
+    ? computePositionFitScore({
+        profile: positionProfileV2ToV1(profileV2),
+        scorecards,
+        rule_flags: analysis.rule_flags,
+      })
+    : detail.fit_score;
   const context = buildPositionReportContext({
     profile: profileV2,
-    fit: detail.fit_score,
+    fit,
     scorecards,
   });
   const ai = detail.report_json ?? buildPositionFitReportFallback(context);
-  const statusCounters = buildPositionFitStatusCounters(detail.fit_score);
-  const requirementTableRows = _buildRequirementTableRows(context, detail.fit_score, profileV2);
+  const statusCounters = buildPositionFitStatusCounters(fit);
+  const requirementTableRows = _buildRequirementTableRows(context, fit, profileV2);
   const burnoutRows = buildPositionFitBurnoutRows(scorecards);
   const testedAtLabel = folder?.lastActivityAt
     ? formatReportDateTimeNumeric(folder.lastActivityAt)
@@ -145,11 +154,11 @@ export async function loadPositionFitReportDocument(
         version: detail.positionVersion,
       }),
       testedAtLabel,
-      reportDateLabel: formatReportDateTimeNumeric(detail.createdAt),
+      reportDateLabel: formatReportDateTimeNumeric(detail.updatedAt),
     },
-    fit: detail.fit_score,
+    fit,
     ai,
-    verdictLabel: positionFitVerdictLabelRu(detail.fit_score.verdict),
+    verdictLabel: positionFitVerdictLabelRu(fit.verdict),
     scorecards,
     chartRows: [],
     statusCounters,
@@ -161,13 +170,13 @@ export async function loadPositionFitReportDocument(
       reference: requirementTableRows.filter((row) => row.typeCode === "reference"),
     },
     coverageLine: buildPositionFitCoverageLine(
-      detail.fit_score,
+      fit,
       profileV2.stop_factors?.length ?? 0
     ),
-    calculationText: buildPositionFitCalculationText(detail.fit_score),
+    calculationText: buildPositionFitCalculationText(fit),
     dutyDirections: buildPositionFitDutyDirections(profileV2),
     stopFactorCatalog: buildPositionFitStopFactorLines(profileV2),
-    triggeredStopFactorLabels: detail.fit_score.stop_factors_triggered.map(
+    triggeredStopFactorLabels: fit.stop_factors_triggered.map(
       (id) =>
         profileV2.stop_factors?.find((row) => row.id === id)?.label ?? id
     ),

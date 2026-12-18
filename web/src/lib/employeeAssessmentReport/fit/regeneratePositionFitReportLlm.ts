@@ -1,16 +1,18 @@
 import { buildFolderAssessmentAnalysis } from "@/lib/employeeAssessmentReport/buildFolderAssessmentAnalysis";
+import { computePositionFitScore } from "@/lib/employeeAssessmentReport/fit/computePositionFitScore";
 import { finalizePositionFitReportLlm } from "@/lib/employeeAssessmentReport/fit/finalizePositionFitReportLlm";
 import { getPositionFitReportDetail } from "@/lib/employeeAssessmentReport/fit/positionFitReportRepository";
-import type { PositionFitScoreResult } from "@/lib/employeeAssessmentReport/positionProfiles/positionProfileTypes";
+import { updatePositionFitReportScore } from "@/lib/employeeAssessmentReport/fit/positionFitReportRepository";
+import { loadFolderAssessmentSessions } from "@/lib/employeeAssessmentReport/scorecard/loadFolderAssessmentSessions";
+import { positionProfileV2ToV1 } from "@/lib/positionProfiles/positionProfileV2ToV1";
 import { getPositionProfileVersionRecord } from "@/lib/positionProfiles/positionProfileRepository";
-import { prisma } from "@/lib/prisma";
 
 export type RegeneratePositionFitReportLlmResult =
   | { ok: true; status: string }
   | { ok: false; error: string };
 
 /**
- * Повторно формирует заключение ИИ по сохранённому fit (кнопка «Сформировать заново»).
+ * Пересчитывает fit по текущим данным папки и заново формирует заключение.
  */
 export async function regeneratePositionFitReportLlm(
   reportId: string
@@ -28,17 +30,24 @@ export async function regeneratePositionFitReportLlm(
     return { ok: false, error: "Нет данных оценки для папки" };
   }
 
-  await prisma.positionFitReport.update({
-    where: { id: reportId },
-    data: { status: "computed", error: null },
-  });
-
   const profileV2 = {
     ...versionRow.profileJson,
     version: versionRow.version,
     title: versionRow.title,
   };
-  const fit = detail.fit_score as PositionFitScoreResult;
+  const profileV1 = positionProfileV2ToV1(profileV2);
+  const fit = computePositionFitScore({
+    profile: profileV1,
+    scorecards: analysis.current,
+    rule_flags: analysis.rule_flags,
+  });
+  const sessions = await loadFolderAssessmentSessions(detail.folderKey);
+  await updatePositionFitReportScore({
+    reportId,
+    sessionIds: sessions.map((row) => row.sessionId),
+    fit_score: fit,
+  });
+
   const result = await finalizePositionFitReportLlm({
     reportId,
     profile: profileV2,

@@ -36,6 +36,7 @@ import { saveProfSbEducationFromAuditSubmit } from "@/lib/profSbEducation/savePr
 import { prisma } from "@/lib/prisma";
 import { markReportJobDone } from "@/lib/reportJobs/markReportJobDone";
 import { runScreeningReportPipelineForStoredInvite } from "@/lib/screening/runScreeningReportPipelineForStoredInvite";
+import { loadPositionFitMainReportBlockForAuditSession } from "@/lib/employeeAssessmentReport/fit/loadPositionFitMainReportBlock";
 import { generateAuditManagerPdfBuffer, generateAuditPdfBuffer } from "@/lib/report/generateAuditPdf";
 import type { Step4Data } from "@/lib/step4/step4Types";
 import type { z } from "zod";
@@ -211,11 +212,13 @@ export async function runAuditSubmitReportPipeline(
 
   let pdfBuffer: Buffer | null = null;
   const pdfStarted = Date.now();
+  const positionFit = await loadPositionFitMainReportBlockForAuditSession(payload.sessionId);
   try {
     pdfBuffer = await generateAuditPdfBuffer({
       fullName,
       sessionId: payload.sessionId,
       report,
+      positionFit,
     });
     report.delivery.pdfGenerated = true;
     screeningServerLog("audit_submit", "pdf_ok", {
@@ -239,6 +242,7 @@ export async function runAuditSubmitReportPipeline(
       fullName,
       sessionId: payload.sessionId,
       report,
+      positionFit,
     });
     report.delivery.managerPdfGenerated = managerPdfBuffer.length > 0;
   } catch {

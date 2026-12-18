@@ -1,12 +1,18 @@
 import { Prisma } from "@/generated/prisma/client";
 
+import { buildFolderAssessmentAnalysis } from "@/lib/employeeAssessmentReport/buildFolderAssessmentAnalysis";
+import { computeLivePositionFitScoreFromAnalysis } from "@/lib/employeeAssessmentReport/fit/computeLivePositionFitScore";
 import type { PositionReportAiPayload } from "@/lib/employeeAssessmentReport/fit/positionReportAiSchema";
-import type { PositionFitScoreResult } from "@/lib/employeeAssessmentReport/positionProfiles/positionProfileTypes";
+import type {
+  PositionFitScoreResult,
+  PositionProfileV2,
+} from "@/lib/employeeAssessmentReport/positionProfiles/positionProfileTypes";
 import { prisma } from "@/lib/prisma";
 
 export type PositionFitReportListItem = {
   id: string;
   createdAt: string;
+  updatedAt: string;
   status: string;
   positionTitle: string;
   positionVersion: number;
@@ -33,11 +39,22 @@ export async function listPositionFitReportsForFolder(
       },
     },
   });
+  const analysis = await buildFolderAssessmentAnalysis(folderKey);
   return rows.map((row) => {
-    const fit = row.fitJson as unknown as PositionFitScoreResult;
+    const stored = row.fitJson as unknown as PositionFitScoreResult;
+    const fit = analysis
+      ? computeLivePositionFitScoreFromAnalysis({
+          version: row.positionProfileVersion.version,
+          title: row.positionProfileVersion.profile.title,
+          profileJson: row.positionProfileVersion.profileJson as unknown as PositionProfileV2,
+          scorecards: analysis.current,
+          ruleFlags: analysis.rule_flags,
+        }).fit
+      : stored;
     return {
       id: row.id,
       createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
       status: row.status,
       positionTitle: row.positionProfileVersion.profile.title,
       positionVersion: row.positionProfileVersion.version,
@@ -57,6 +74,7 @@ export async function getPositionFitReportDetail(
       id: string;
       folderKey: string;
       createdAt: string;
+      updatedAt: string;
       status: string;
       fit_score: PositionFitScoreResult;
       report_json: PositionReportAiPayload | null;
@@ -84,6 +102,7 @@ export async function getPositionFitReportDetail(
     id: row.id,
     folderKey: row.folderKey,
     createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
     status: row.status,
     fit_score: row.fitJson as unknown as PositionFitScoreResult,
     report_json: row.reportJson as PositionReportAiPayload | null,
@@ -116,6 +135,25 @@ export async function createPositionFitReport(input: {
     select: { id: true },
   });
   return row.id;
+}
+
+/**
+ * Перезаписывает сохранённый fit после пересчёта по актуальным данным папки.
+ */
+export async function updatePositionFitReportScore(input: {
+  reportId: string;
+  sessionIds: ReadonlyArray<string>;
+  fit_score: PositionFitScoreResult;
+}): Promise<void> {
+  await prisma.positionFitReport.update({
+    where: { id: input.reportId },
+    data: {
+      sessionIds: [...input.sessionIds],
+      fitJson: input.fit_score as unknown as Prisma.InputJsonValue,
+      status: "computed",
+      error: null,
+    },
+  });
 }
 
 /**

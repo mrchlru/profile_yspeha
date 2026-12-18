@@ -23,6 +23,7 @@
     "test:position-fit": "tsx scripts/testPositionFitScore.ts",
     "test:position-fit-scorecard-reference": "tsx scripts/testPositionFitScorecardReference.ts",
     "test:position-fit-anonymize": "tsx scripts/testPositionFitAnonymize.ts",
+    "test:position-fit-main-report": "tsx scripts/testPositionFitMainReportBlock.ts",
     "test:thomas-tie-777": "tsx scripts/testThomasKilmannTie777.ts",
     "test:position-fit-all": "npm run test:position-fit-scorecard-reference && npm run test:position-fit-reference && npm run test:position-fit-fallback && npm run test:position-fit-validation && npm run test:position-fit-verdict-synthetic && npm run test:thomas-tie-777 && npm run test:position-fit-llm-double-fail && npm run test:position-fit-ai-reference && npm run test:position-profile-excel && npm run test:position-fit-anonymize && npm run test:teamorouter-messages-body && npm run test:normalize-position-report-ai-json && npm run test:repair-position-report-ai",
     "test:position-fit-reference": "tsx scripts/testPositionFitScoreReference.ts",

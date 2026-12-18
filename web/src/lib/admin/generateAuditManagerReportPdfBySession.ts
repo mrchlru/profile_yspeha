@@ -1,4 +1,5 @@
 import type { AuditReportJson } from "@/lib/audit/report/auditReportTypes";
+import { loadPositionFitMainReportBlockForAuditSession } from "@/lib/employeeAssessmentReport/fit/loadPositionFitMainReportBlock";
 import { generateAuditManagerPdfBuffer } from "@/lib/report/generateAuditPdf";
 import { prisma } from "@/lib/prisma";
 
@@ -39,9 +40,11 @@ export async function generateAuditManagerReportPdfBySession(
   }
 
   const fullName = `${row.lastName} ${row.firstName}`.trim();
+  const positionFit = await loadPositionFitMainReportBlockForAuditSession(row.sessionId);
   return generateAuditManagerPdfBuffer({
     fullName,
     sessionId: row.sessionId,
     report,
+    positionFit,
   });
 }

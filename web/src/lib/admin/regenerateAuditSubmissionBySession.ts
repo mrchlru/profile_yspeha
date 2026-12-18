@@ -22,6 +22,7 @@ import { resolveManagerBriefConclusion } from "@/lib/audit/report/resolveManager
 import { buildBurnoutPiAlertSummary } from "@/lib/burnout/burnoutPiCritical";
 import { formatMoscowNow } from "@/lib/datetime/moscowTime";
 import { shortSessionRef } from "@/lib/logging/screeningSessionRef";
+import { loadPositionFitMainReportBlockForAuditSession } from "@/lib/employeeAssessmentReport/fit/loadPositionFitMainReportBlock";
 import { prisma } from "@/lib/prisma";
 
 export type RegenerateAuditSubmissionOptions = {
@@ -166,6 +167,8 @@ export async function regenerateAuditSubmissionBySession(
   let fullPdfOk: boolean | undefined;
   let managerPdfOk: boolean | undefined;
 
+  const positionFit = await loadPositionFitMainReportBlockForAuditSession(row.sessionId);
+
   if (options.withFullPdf === true) {
     const { generateAuditPdfBuffer } = await import("@/lib/report/generateAuditPdf");
     try {
@@ -173,6 +176,7 @@ export async function regenerateAuditSubmissionBySession(
         fullName,
         sessionId: row.sessionId,
         report,
+        positionFit,
       });
       fullPdfOk = pdfBuffer.length > 0;
       report.delivery.pdfGenerated = fullPdfOk;
@@ -189,6 +193,7 @@ export async function regenerateAuditSubmissionBySession(
         fullName,
         sessionId: row.sessionId,
         report,
+        positionFit,
       });
       managerPdfOk = managerPdfBuffer.length > 0;
       report.delivery.managerPdfGenerated = managerPdfOk;

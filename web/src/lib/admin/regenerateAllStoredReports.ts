@@ -5,6 +5,7 @@ import { parseStoredAuditReportJson } from "@/lib/admin/buildEmployeeDashboardPr
 import { rebuildManagerBriefWithPsychAi } from "@/lib/audit/report/rebuildManagerBriefWithPsychAi";
 import { shortSessionRef } from "@/lib/logging/screeningSessionRef";
 import { generateScreeningReportPdfBySession } from "@/lib/admin/generateScreeningReportPdfBySession";
+import { loadPositionFitMainReportBlockForAuditSession } from "@/lib/employeeAssessmentReport/fit/loadPositionFitMainReportBlock";
 import {
   deleteStoredReportPdfCopies,
   loadStep4DataForAuditSession,
@@ -138,12 +139,14 @@ export async function regenerateAllStoredReports(): Promise<RegenerateStoredRepo
       }
 
       const fullName = `${row.lastName} ${row.firstName}`.trim();
+      const positionFit = await loadPositionFitMainReportBlockForAuditSession(row.sessionId);
       const { generateAuditPdfBuffer } = await import("@/lib/report/generateAuditPdf");
       try {
         const pdfBuffer = await generateAuditPdfBuffer({
           fullName,
           sessionId: row.sessionId,
           report,
+          positionFit,
         });
         if (pdfBuffer.length > 0) {
           managerStats.pdfVerified += 1;
@@ -159,6 +162,7 @@ export async function regenerateAllStoredReports(): Promise<RegenerateStoredRepo
           fullName,
           sessionId: row.sessionId,
           report,
+          positionFit,
         });
         if (managerPdfBuffer.length > 0) {
           managerStats.managerPdfVerified += 1;

@@ -17,6 +17,7 @@ import { positionFitVerdictLabelRu } from "@/lib/employeeAssessmentReport/fit/po
 type FitListItem = {
   id: string;
   createdAt: string;
+  updatedAt?: string;
   status: string;
   positionTitle: string;
   positionVersion: number;
@@ -329,7 +330,7 @@ export function EmployeePositionFitPanel({
                   <p className={`text-[13px] ${adminPanelMutedTextClass}`}>
                     {positionFitVerdictLabelRu(row.verdict)}
                     {!row.final ? " · вердикт не окончательный" : ""} ·{" "}
-                    {formatAdminDateTimeShort(row.createdAt)}
+                    {formatAdminDateTimeShort(row.updatedAt ?? row.createdAt)}
                   </p>
                   <p className={`mt-0.5 text-[12px] ${adminPanelMutedTextClass}`}>
                     {STATUS_LABELS[row.status] ?? row.status}
