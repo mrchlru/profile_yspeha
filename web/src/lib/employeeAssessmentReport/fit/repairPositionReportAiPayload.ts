@@ -15,7 +15,8 @@ export function repairPositionReportAiPayload(
   context: PositionReportContext
 ): PositionReportAiPayload {
   const scrubbed = _mapPayloadStrings(payload, _scrubForbiddenText);
-  const sanitized = _sanitizeRequirementRefs(scrubbed, context);
+  const named = _mapPayloadStrings(scrubbed, (text) => _replaceInternalIds(text, context));
+  const sanitized = _sanitizeRequirementRefs(named, context);
   return _ensureFlawCoverage(sanitized, context);
 }
 
@@ -52,30 +53,39 @@ function _ensureFlawCoverage(
   context: PositionReportContext
 ): PositionReportAiPayload {
   const covered = new Set(payload.flaws.flatMap((flaw) => flaw.requirement_ids));
-  const extra = context.requirements
+  const uncovered = context.requirements
     .filter((row) => row.status === "частично" || row.status === "не выполнено")
-    .filter((row) => !covered.has(row.id))
-    .slice(0, Math.max(0, 6 - payload.flaws.length))
-    .map((row) => {
-      const statusKey = qualityStatusKeyFromContextStatus(row.status) ?? "partial";
-      const text = qualityStatusTemplate(row.quality, statusKey);
-      return {
-        title: text,
-        short: text,
-        requirement_ids: [row.id],
-        duty_refs: [...row.duty_refs].filter((id) =>
-          context.position.duty_groups.some((group) => group.id === id)
-        ),
-        data: row.result,
-        impact: `Для обязанностей по качеству «${row.quality}» это снижает надёжность результата.`,
-        action: "Проверить на практике в течение 3 месяцев.",
-      };
-    });
-
-  if (extra.length === 0) {
+    .filter((row) => !covered.has(row.id));
+  const extra = uncovered.slice(0, Math.max(0, 6 - payload.flaws.length)).map((row) => {
+    const statusKey = qualityStatusKeyFromContextStatus(row.status) ?? "partial";
+    const text = qualityStatusTemplate(row.quality, statusKey);
+    return {
+      title: text,
+      short: text,
+      requirement_ids: [row.id],
+      duty_refs: [...row.duty_refs].filter((id) =>
+        context.position.duty_groups.some((group) => group.id === id)
+      ),
+      data: row.result,
+      impact: `Для обязанностей по качеству «${row.quality}» это снижает надёжность результата.`,
+      action: "Проверить на практике в течение 3 месяцев.",
+    };
+  });
+  const leftover = uncovered.slice(extra.length);
+  const flaws = [...payload.flaws, ...extra].slice(0, 6);
+  if (leftover.length === 0) {
+    return extra.length === 0 ? payload : { ...payload, flaws };
+  }
+  if (flaws.length === 0) {
     return payload;
   }
-  return { ...payload, flaws: [...payload.flaws, ...extra].slice(0, 6) };
+  const last = flaws[flaws.length - 1]!;
+  const merged = {
+    ...last,
+    requirement_ids: [...last.requirement_ids, ...leftover.map((row) => row.id)],
+    data: [last.data, ...leftover.map((row) => `${row.quality}: ${row.result}`)].join(" "),
+  };
+  return { ...payload, flaws: [...flaws.slice(0, -1), merged] };
 }
 
 function _mapPayloadStrings(
@@ -129,6 +139,25 @@ function _scrubForbiddenText(text: string): string {
     return text.trim();
   }
   return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+}
+
+function _replaceInternalIds(text: string, context: PositionReportContext): string {
+  let cleaned = text;
+  for (const row of context.requirements) {
+    cleaned = _replaceWholeId(cleaned, row.id, row.quality);
+  }
+  for (const group of context.position.duty_groups) {
+    cleaned = _replaceWholeId(cleaned, group.id, group.title);
+  }
+  return cleaned.replace(/\s{2,}/g, " ").trim();
+}
+
+function _replaceWholeId(text: string, id: string, label: string): string {
+  if (!id) {
+    return text;
+  }
+  const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return text.replace(new RegExp(`\\b${escaped}\\b`, "giu"), label);
 }
 
 function _removeFragment(text: string, fragment: string): string {

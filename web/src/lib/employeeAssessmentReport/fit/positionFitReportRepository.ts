@@ -62,7 +62,7 @@ export async function listPositionFitReportsForFolder(
       verdict: fit.verdict,
       final: fit.final,
       hasReportText: row.reportJson !== null,
-      error: row.error,
+      error: null,
     };
   });
 }

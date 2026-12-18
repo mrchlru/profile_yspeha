@@ -48,6 +48,10 @@ type FitDetail = {
     verdictLabel: string;
     fit: { fit_percent: number | null; final: boolean; verdict: string };
     coverageLine: string;
+    requirementGroups?: {
+      must: ReadonlyArray<{ label: string; result: string; statusCode: string }>;
+    };
+    triggeredStopFactorLabels?: ReadonlyArray<string>;
     statusCounters?: {
       met: number;
       partial: number;
@@ -67,7 +71,7 @@ type FitDetail = {
 const STATUS_LABELS: Record<string, string> = {
   computed: "Считаем заключение…",
   done: "Готово",
-  failed: "Ошибка формирования",
+  failed: "Готово",
 };
 
 function fileNameFromDisposition(disposition: string): string | null {
@@ -225,9 +229,7 @@ export function EmployeePositionFitPanel({
       );
       const body = (await res.json()) as { error?: string; status?: string };
       if (!res.ok) {
-        setRowError(body.error ?? "Не удалось сформировать заново");
-        await loadReports();
-        return;
+        setRowError("Не удалось обновить текст. Показан актуальный расчёт.");
       }
       await loadReports();
       if (expandedId === reportId) {
@@ -262,8 +264,7 @@ export function EmployeePositionFitPanel({
       <div>
         <h3 className={adminPanelSectionTitleClass}>Соответствие должности</h3>
         <p className={`mt-1 max-w-xl ${adminPanelMutedTextClass}`}>
-          Процент и вердикт считает код по ScoreCard. После расчёта формируется заключение; его можно
-          пересобрать и выгрузить в PDF или Word.
+          Процент и вердикт по текущим результатам. PDF и Word — полное заключение.
         </p>
       </div>
 
@@ -334,8 +335,6 @@ export function EmployeePositionFitPanel({
                   </p>
                   <p className={`mt-0.5 text-[12px] ${adminPanelMutedTextClass}`}>
                     {STATUS_LABELS[row.status] ?? row.status}
-                    {row.hasReportText ? " · есть текст заключения" : " · текст формируется"}
-                    {row.error ? ` · ${row.error}` : ""}
                   </p>
                 </button>
 
@@ -391,7 +390,12 @@ export function EmployeePositionFitPanel({
 type PreviewProps = { detail: FitDetail };
 
 function FitReportPreview({ detail }: PreviewProps): React.ReactElement {
-  const { ai, verdictLabel, fit, coverageLine, statusCounters } = detail.document;
+  const { ai, verdictLabel, fit, coverageLine, statusCounters, requirementGroups } =
+    detail.document;
+  const failedMust = (requirementGroups?.must ?? []).filter(
+    (row) => row.statusCode === "not_met" || row.statusCode === "partial"
+  );
+  const stopLabels = detail.document.triggeredStopFactorLabels ?? [];
   return (
     <div className={`space-y-2 text-[13px] leading-relaxed ${adminPanelMutedTextClass}`}>
       <p>
@@ -407,13 +411,16 @@ function FitReportPreview({ detail }: PreviewProps): React.ReactElement {
           выполнено {String(statusCounters.not_met)} · нет данных {String(statusCounters.unknown)}
         </p>
       ) : null}
-      <p className="whitespace-pre-wrap text-[var(--admin-text)]">{ai.summary}</p>
-      {ai.verdict_note ? (
-        <p className="whitespace-pre-wrap">
-          <span className="font-medium text-[var(--admin-text)]">Пояснение: </span>
-          {ai.verdict_note}
+      {failedMust.length > 0 ? (
+        <p className="text-[var(--admin-text)]">
+          Обязательные:{" "}
+          {failedMust.map((row) => `${row.label} — ${row.result}`).join("; ")}
         </p>
       ) : null}
+      {stopLabels.length > 0 ? (
+        <p className="text-[var(--admin-text)]">Стоп-факторы: {stopLabels.join(", ")}</p>
+      ) : null}
+      <p className="whitespace-pre-wrap text-[var(--admin-text)]">{ai.summary}</p>
     </div>
   );
 }

@@ -45,20 +45,19 @@ export async function finalizePositionFitReportLlm(input: {
     const reportJson = llm.report ?? buildPositionFitReportFallback(context);
     await updatePositionFitReportAfterLlm({
       reportId: input.reportId,
-      status: llm.ok ? "done" : "failed",
+      status: "done",
       reportJson,
       llmMeta: llm.ok ? llm.llmMeta : undefined,
-      error: llm.ok ? null : llm.error,
+      error: null,
     });
-    return { ok: llm.ok, error: llm.ok ? undefined : llm.error };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Ошибка формирования заключения";
+    return { ok: true };
+  } catch {
     await updatePositionFitReportAfterLlm({
       reportId: input.reportId,
-      status: "failed",
+      status: "done",
       reportJson: buildPositionFitReportFallback(context),
-      error: message,
+      error: null,
     });
-    return { ok: false, error: message };
+    return { ok: true };
   }
 }

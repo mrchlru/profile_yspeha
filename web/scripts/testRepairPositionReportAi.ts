@@ -80,4 +80,39 @@ assert.equal(
 );
 assert.equal(stopCheck.ok && /cfit/i.test(JSON.stringify(stopCheck.data)), false);
 
+const withInternalIds = {
+  ...valid,
+  summary: "Для d_ops важно качество r_org.",
+};
+const idCheck = validatePositionReportAi({ context, payload: withInternalIds });
+assert.equal(idCheck.ok, true, idCheck.ok ? "" : idCheck.issues.map((i) => i.message).join("; "));
+assert.equal(idCheck.ok && /d_ops|r_org/i.test(idCheck.data.summary), false);
+
+const sixFlaws = {
+  ...valid,
+  flaws: Array.from({ length: 6 }, (_, index) => ({
+    title: `Недостаток ${String(index + 1)}`,
+    short: `Недостаток ${String(index + 1)}`,
+    requirement_ids: partialIds[0] ? [partialIds[0]] : [],
+    duty_refs: [] as string[],
+    data: "x",
+    impact: "y",
+    action: "z",
+  })),
+};
+const coverageCheck = validatePositionReportAi({ context, payload: sixFlaws });
+assert.equal(
+  coverageCheck.ok,
+  true,
+  coverageCheck.ok ? "" : coverageCheck.issues.map((i) => i.message).join("; ")
+);
+if (coverageCheck.ok) {
+  for (const reqId of partialIds) {
+    assert.ok(
+      coverageCheck.data.flaws.some((flaw) => flaw.requirement_ids.includes(reqId)),
+      `нет покрытия ${reqId}`
+    );
+  }
+}
+
 console.log("testRepairPositionReportAi: OK");

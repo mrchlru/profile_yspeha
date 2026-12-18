@@ -135,7 +135,11 @@ export async function loadPositionFitReportDocument(
     fit,
     scorecards,
   });
-  const ai = detail.report_json ?? buildPositionFitReportFallback(context);
+  const storedAi = detail.report_json;
+  const ai =
+    storedAi && _storedAiMatchesLiveFit(storedAi, fit.fit_percent, fit.verdict)
+      ? storedAi
+      : buildPositionFitReportFallback(context);
   const statusCounters = buildPositionFitStatusCounters(fit);
   const requirementTableRows = _buildRequirementTableRows(context, fit, profileV2);
   const burnoutRows = buildPositionFitBurnoutRows(scorecards);
@@ -206,6 +210,27 @@ export function buildPositionFitExportFileName(input: {
   const safePosition = input.positionTitle.replace(/[^\p{L}\d _-]+/gu, "").trim() || "должность";
   const base = `${safePerson}_соответствие_${safePosition}_${dd}.${mm}.${yyyy}`;
   return `${base}.${input.extension}`;
+}
+
+function _storedAiMatchesLiveFit(
+  ai: PositionReportAiPayload,
+  fitPercent: number | null,
+  verdict: string
+): boolean {
+  const blob = `${ai.summary} ${ai.verdict_note}`.toLowerCase();
+  if (fitPercent !== null) {
+    const percents = [...blob.matchAll(/(\d+)\s*%/g)].map((match) => Number(match[1]));
+    if (percents.length > 0 && !percents.includes(fitPercent)) {
+      return false;
+    }
+  }
+  if (blob.includes("мало данных") && verdict !== "insufficient_data") {
+    return false;
+  }
+  if (blob.includes("не подходит") && verdict !== "does_not_fit") {
+    return false;
+  }
+  return true;
 }
 
 function _sourceBasisLabel(input: {

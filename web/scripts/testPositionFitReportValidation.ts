@@ -72,9 +72,11 @@ const withInternalId = {
   summary: "См. требование r_org и направление d_ops в профиле.",
 };
 const idCheck = validatePositionReportAi({ context, payload: withInternalId });
-assert.equal(idCheck.ok, false, "внутренние id в тексте — ошибка");
-assert.ok(
-  idCheck.ok === false && idCheck.issues.some((issue) => issue.code === "internal_id")
+assert.equal(idCheck.ok, true, "внутренние id в тексте заменяются названиями");
+assert.equal(idCheck.ok && /r_org|d_ops/i.test(idCheck.data.summary), false);
+assert.equal(
+  idCheck.ok && idCheck.data.summary.includes("Организаторские способности"),
+  true
 );
 
 const desiredPartial = context.requirements.find(

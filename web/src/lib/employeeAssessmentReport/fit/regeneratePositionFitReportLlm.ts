@@ -48,15 +48,12 @@ export async function regeneratePositionFitReportLlm(
     fit_score: fit,
   });
 
-  const result = await finalizePositionFitReportLlm({
+  await finalizePositionFitReportLlm({
     reportId,
     profile: profileV2,
     fit,
     scorecards: analysis.current,
   });
-  if (!result.ok) {
-    return { ok: false, error: result.error ?? "ИИ не ответил" };
-  }
   const updated = await getPositionFitReportDetail(reportId);
   return { ok: true, status: updated?.status ?? "done" };
 }
