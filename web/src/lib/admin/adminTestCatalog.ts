@@ -76,7 +76,7 @@ export const ADMIN_TEST_CATALOG: ReadonlyArray<AdminTestCatalogItem> = [
     title: TEST_KIND_LABELS[TEST_KIND_PROF_SB_EDUCATION],
     description:
       "Комплексная анкета из двух блоков: ПРОФ СБ и ПРОФ образование. Приглашение для сотрудника из архива или с новыми данными. Код действует 3 суток.",
-    available: false,
+    available: true,
     inviteTestKind: TEST_KIND_PROF_SB_EDUCATION,
     supportsEmployeePick: true,
   },
